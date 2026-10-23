@@ -44,14 +44,14 @@ Agent 在任务开始时不需要全文读取 `changelog.md`。只有需要追�
 
 示例：
 
-- `[运行时-单进程]`
+- `[运行时-Python后端]`
 - `[运行时-AppRuntime]`
 - `[设备-连接路由]`
-- `[设备-真机驱动]`
+- `[设备-驱动调用]`
 - `[执行-状态机]`
 - `[数据-SQLite]`
 - `[接口-前端契约]`
-- `[启动-单端口]`
+- `[启动-运行入口]`
 
 `changelog.md` 必须使用与 `design.md` 完全一致的锚点文本。
 
@@ -90,7 +90,7 @@ Agent 在任务开始时不需要全文读取 `changelog.md`。只有需要追�
 - 归属文件：规则由哪些文件实现。
 - 允许变化：什么可以演进且不破坏该设计。
 - 禁止事项：什么不能被重新引入。
-- 最近复核：日期和原因。
+- 最近复核：日期、范围和证据性质；全篇静态复核可在文首统一记录，不把历史动态验收视为本次验证。
 
 ## Agent 完成前检查
 
@@ -108,7 +108,7 @@ Agent 在任务开始时不需要全文读取 `changelog.md`。只有需要追�
 ### Barrel 文件（index.ts 重导出）
 
 - 禁止在 `apps/frontend/src/` 下新增 barrel 文件（`index.ts`）。
-- 已有的 barrel 文件（如 `state/index.ts`、`workflow/index.ts`、`modules/*/index.ts`）如果仍在被 import 使用，应逐步迁移为直接 import 源文件路径后删除。
+- 当前该目录无 index.ts barrel 文件；后续导入应直接指向实际源文件，不恢复旧聚合入口。
 - 迁移方法：将 `import { X } from '../state'` 改为 `import { X } from '../state/canvasStore'`（指向实际源文件）。
 
 ### Console 调试语句
