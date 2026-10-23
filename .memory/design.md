@@ -2,7 +2,7 @@
 
 本文只描述 ZahnerFlow 当前正在使用的设计逻辑。它是后续修改架构、运行拓扑、数据流、接口契约、设备行为、启动行为和持久化方式时的设计入口。
 
-最近核实：2026-09-08，核对桌面壳、前端应用骨架与 runtime client、Python 运行时、执行语义/计划/引擎/记录器、Zahner 参数与路径适配、Furnace 程序段、用户设置、共享事件与 workflow payload 契约、前端派生选择器和实验记录逻辑。
+初次综合核实：2026-09-08；后续按条目日期维护，不能将某条复核视为全篇复测。初次范围：核对桌面壳、前端应用骨架与 runtime client、Python 运行时、执行语义/计划/引擎/记录器、Zahner 参数与路径适配、Furnace 程序段、用户设置、共享事件与 workflow payload 契约、前端派生选择器和实验记录逻辑。
 
 ## 锚点索引
 
@@ -376,7 +376,7 @@ Furnace 程序显示：公开程序段使用按段号递增的 DOM 顺序，在�
 
 依赖与版本：`pnpm-lock.yaml` 和 `uv.lock` 一同纳入版本管理；pnpm 声明下限为 9。`VERSION` 同步器同时更新 uv 锁中的根项目版本，不修改第三方版本；构建前检查该派生版本。前端开启未使用局部变量与参数检查，已移除没有源码消费者的依赖。
 
-当前规则：开发入口、桌面开发入口和发布构建入口由根 `package.json` 与桌面包脚本定义。普通开发运行 Vite 前端和 Python 后端；桌面开发运行 Vite 前端和 Electron；根与子包的构建、打包和分发入口均先执行版本检查；`setup` 直接运行 `pnpm install` 和 `uv sync`，不依赖缺失脚本；Windows 桌面打包必须先构建当前 Python 后端产物，再交给 `electron-builder`，不能复用未知版本的旧后端二进制。桌面启动顺序为确定数据目录、启动 Python、等待健康检查成功、再加载前端；前端用户初始化先成功读取 `/api/users`，再校验并恢复 `localStorage` 中的上次用户标识，接口错误必须显式呈现。
+当前规则：日常开发使用 `pnpm desktop:dev` 打开 Electron；旧 `start-all.bat`、`start-simulator.bat` 已移除，不再维护独立浏览器批处理入口。开发与发布构建入口由根 `package.json` 与桌面包脚本定义。普通开发运行 Vite 前端和 Python 后端；桌面开发运行 Vite 前端和 Electron；根与子包的构建、打包和分发入口均先执行版本检查；`setup` 直接运行 `pnpm install` 和 `uv sync`，不依赖缺失脚本；Windows 桌面打包必须先构建当前 Python 后端产物，再交给 `electron-builder`，不能复用未知版本的旧后端二进制。桌面启动顺序为确定数据目录、启动 Python、等待健康检查成功、再加载前端；前端用户初始化先成功读取 `/api/users`，再校验并恢复 `localStorage` 中的上次用户标识，接口错误必须显式呈现。
 
 归属文件：`package.json`、`apps/desktop/package.json`、`apps/python_backend/zahnerflow-backend.spec`。
 
@@ -415,7 +415,7 @@ Furnace 程序显示：公开程序段使用按段号递增的 DOM 顺序，在�
 
 ## [文档-架构与来源]
 
-功能全景研究（2026-10-08）：`doc/research/feature-network/` 独立保存当前 main 的功能覆盖、源码证据、验证边界和交互图；图以用户实验流程为主干，内部能力默认隐藏。分析基线 SHA 与文档提交分开记录，不复用版本演进账本作为当前功能验收证据；不改变应用版本或产品行为。
+功能全景研究（2026-10-08）：`doc/research/feature-network/` 独立保存 2026-10-08 main 基线的功能覆盖、源码证据、验证边界和交互图；图以用户实验流程为主干，内部能力默认隐藏。分析基线 SHA 与文档提交分开记录，不复用版本演进账本作为当前功能验收证据；不改变应用版本或产品行为。
 
 发布分析数据（2026-10-08）：项目保存 `doc/reference/release-baselines.json` 的用户指定身份与产物证据、`doc/research/release-evolution/commit-facts.json` 的逐提交记录和版本快照。行为流程及绘图实现已迁至个人技能 `git-release-evolution`，原强制发布分析流程已移除。迁移来源与字段缺口见 `doc/research/release-evolution/README.md`；应用版本定义仍为 `VERSION`。
 
@@ -427,7 +427,7 @@ Furnace 程序显示：公开程序段使用按段号递增的 DOM 顺序，在�
 
 禁止事项：禁止在新目录重复维护相同事实；禁止把生成文件、界面预设、持久化快照或研究摘要误当作其上游定义；禁止将人工同步描述为自动生成；禁止仅移动报告而遗漏生成脚本的输出路径。
 
-最近复核：2026-09-20，文档分类迁移、来源链静态审计及目录/图表校验。本次不改变运行拓扑或设备行为。
+最近复核：2026-10-23，现行文档与历史快照区分，修正旧环境模板、来源登记和视觉说明；删除经用户确认的两份失效 Mac MCP 配置。经用户确认移除 22 份历史或重复文档，随后按用户要求删除 GEMINI.md，所有代理统一使用 AGENTS.md；受版本管理的 Markdown 从 41 份收敛为 18 份；历史原件固定于 Git 提交 `237547c92d4950d857d8cf3c9296e3b55e32e637`，功能调查问题并入研究目录 README。当前设计和专题规范承接已实施规则，功能网络图仍为固定基线，不代表当前主线验收。本次不改变运行拓扑或设备行为。
 
 专题范围：Thales / Term 反编译研究已迁出至同级 `thales-reverse-engineering/` 独立目录；本项目文档与代理规则不管理该目录。
 

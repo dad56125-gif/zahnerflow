@@ -2,9 +2,9 @@
 
 # 功能源头与派生关系
 
-状态：当前来源登记与静态核查。归属：各模块维护者；文档维护者负责汇总。复核日期：2026-09-20。
+状态：当前来源登记与静态核查。归属：各模块维护者；文档维护者负责汇总。复核日期：2026-10-23（本次定向静态复核；各功能验证仍以各节日期为准）。
 
-范围：现有项目文档、主要定义和消费文件。Astra xhigh 子代理进行来源审计，主代理核对关键证据并整理。核查起点提交 `b084759`；工作区另有进行中的前端引导功能改动，本报告不将其视为已交付能力。未连接设备、未改变参数或运行逻辑，未据此宣称真机稳定性已验证。
+范围：项目定义与消费关系。初次来源审计基线为 `b084759`（2026-09-20）；后续条目按标注日期维护。2026-10-23 收敛文档为 18 份，历史原件按 doc/README.md 的固定 Git 提交追溯；修正主题入口、生成版本消费者与教学只读校验边界，不代表全量运行或真机验收。
 
 ## 怎样理解“源头”
 
@@ -49,14 +49,14 @@
 | 属性栏参数别名 | 同一 `logic.py` 的 `_PARAMETER_ALIASES` 字面量 | `contracts/generate.py` 静态读取并生成 `MEASUREMENT_PARAMETER_ALIASES`；属性栏、画布展示及 canvasStore 消费 | 导入规范字段按后端优先级显示，编辑界面别名同步已有规范字段；不复制手写映射、不在生成时导入真机模块。2026-10-15 删除未被命名器使用的自定义文件名别名、缺省和属性标签；实际自动命名路径不变 |
 | 高级节点参数 | [zahner/logic.py](../../apps/python_backend/devices/zahner/logic.py) 的归一化和 [loop_unroller.py](../../apps/python_backend/loop_unroller.py) 的高级展开 | 先复用归一化，再生成 chrono 子节点及明确时长、采样、极化值，规划检查实际子步骤 | switching / step ramp 的实际子步骤；非法输入不能靠展开缺省掩盖 |
 | 活跃执行 / 设备连接 | [app_runtime.py](../../apps/python_backend/runtime/app_runtime.py)、`device_manager.py` 和实际设备对象 | AppRuntime 推进状态版本、记录并广播；DeviceManager 管理连接代次，直接导入真机/模拟类 | HTTP/Socket 快照 → runtimeClient → bridge / 设备 hooks → UI；重启前的 DB 快照不能证明当前物理连接 |
-
-执行命令收口（2026-10-12）：`executionStateBridge.ts` 的 `receiveSnapshot` 统一接收 Socket 和既有 `GET /api/runtime/snapshot` 结果；启动、暂停、恢复、取消及重置完成后读取后端状态，停止中持续复核至终态。`runtimeId/snapshotSequence` 由 AppRuntime 生成；请求 pending 与后端 phase 分开，不能用 HTTP 命令回执伪造 phase。工具栏清空通过 App 的重置回调复用样品清理，确认空闲后再修改草稿。字段定义、共享契约和数据库来源链不变。
 | 数据库结构与迁移 | [database_schema.py](../../apps/python_backend/database_schema.py) 的 `TABLES`、`SCHEMA_OBJECTS`、`SCHEMA_VERSION` 和迁移函数 | `database.py` 开库调用迁移；事务写入 schema，`PRAGMA user_version` 记录已应用版本 | SQLite 表、索引和健康响应；改结构必须有迁移，不能仅修改 TABLES 后指望已升级库自动补齐 |
 | 已执行事实 / 报告 | SQLite 执行、步骤、警告、产物关联与实际测量文件；`report.py` 定义报告形状 | `execution_recorder.py` 存储 → `report_service.py` 查询并在历史读取边界归一化 → `ExecutionReport` → runtimeClient → `reportDataBuilder.ts` | 实验记录、预览和 PDF；前端按物理路径去重展示，后端保留不同节点的来源关联 |
 | 实时曲线 | 仪器返回的 measurementData / eisDataReady，`workflow.py` 描述载荷 | AppRuntime 丰富执行身份 → `useMeasurementStream.ts` / `useEisData.ts` 内存缓存 → `MeasurementChart.tsx` | IVT / EIS 图；Nyquist 显示 `(z_real, -z_imag)`，nodesReset 清缓存；图表缓存不是永久归档 |
 | CLI / 能力发现 | [CLI main.py](../../apps/zahnerflow_cli/main.py) 的命令映射；后端真实路由与语义表 | urllib client 发送 HTTP；`runtime_api.py` 混合读取模型/语义表及手写 `DEVICE_CAPABILITIES`；设备子命令在 `routers/devices.py` 手写分派 | CLI 输出、App 同步、OpenAPI；CLI 不导入 DB/驱动、不自行展开、不自动启动服务 |
-| 主题选择 | `state/appStore.ts` 的 `theme`，沿用 `app-storage` | `main.tsx` 首次渲染前应用；`TopBar.tsx` 切换 `data-theme`；背景和图表订阅同一状态 | `_tokens.scss` 提供明暗配色，不增加后端用户设置或数据库字段 |
+| 主题选择 | `state/appStore.ts` 的 `theme`，沿用 `app-storage` | `main.tsx` 首次渲染前应用；`UserSettingsModal.tsx` 选择背景，`appStore.setBackgroundPalette` 同步主题和 `data-theme`；背景和图表订阅同一状态 | `_tokens.scss` 提供明暗配色，不增加后端用户设置或数据库字段 |
 | 样式与视觉规则 | [样式目录](../../apps/frontend/src/styles) 的 `_tokens.scss`、`_base.scss`、`_light-theme.scss` 与模块；[视觉规范](../reference/design-system.md) 记录人工约束 | `main.scss` 按层加载 → Vite/Sass 输出 CSS；`check-design.mjs` 只检查定义范围 | 工作台与组件外观；Markdown 不生成 SCSS，静态规则不代替视觉检查 |
+
+执行命令收口（2026-10-12）：`executionStateBridge.ts` 的 `receiveSnapshot` 统一接收 Socket 和既有 `GET /api/runtime/snapshot` 结果；启动、暂停、恢复、取消及重置完成后读取后端状态，停止中持续复核至终态。`runtimeId/snapshotSequence` 由 AppRuntime 生成；请求 pending 与后端 phase 分开，不能用 HTTP 命令回执伪造 phase。工具栏清空通过 App 的重置回调复用样品清理，确认空闲后再修改草稿。字段定义、共享契约和数据库来源链不变。
 
 ### 生成命令与可复现边界
 
@@ -66,9 +66,7 @@
 | 生成共享 TS 契约 | `uv run python -m apps.shared.contracts.generate` | 模型与生成器内手写模板共同决定输出；随后构建和核对实际载荷 |
 | 编译共享类型 | `pnpm --filter @zahnerflow/types build` | 编译现存 TS，不自动运行上行命令 |
 
-研究包不随 Git 分发。`tools/extract_research.py` 从安装包提取并生成 `indexes/manifest.json`；`extract_methods.py` 生成可检索副本、摘录与 SDK/项目代码快照；HAL 与按类型脚本生成反汇编、coverage 及部分报告。它们不是可运行替代驱动。`build_focused_reading.py` 产生历史 `focused/`，不能用来更新现行 `focus/` 的分类。
-
-`extract_methods.py` 的 SDK/项目快照目录版本是脚本写定的，实际复制的是重跑时当前源码；重跑须核对版本、提交和哈希，不能用目录名证明来源。现存 coverage 或 validation 的“通过”仅覆盖其声明的完整性检查，不等于语义完全恢复或本次真机复测。
+Thales / Term 提取工具与研究派生链已迁出至同级 `thales-reverse-engineering/`，不再属于本来源登记；本仓库不要求存在或运行其提取脚本。
 
 ## 桌面更新来源（2026-10-19）
 
@@ -129,7 +127,7 @@ flowchart TD
 
 ## 核查结果：哪些已修正，哪些仍需代码层处理
 
-### 本次已修正的文档问题
+### 初次整理已修正的文档问题（2026-09-20）
 
 | 问题 | 处理结果 |
 | --- | --- |
@@ -139,7 +137,7 @@ flowchart TD
 | 数据规范把 `PRAGMA user_version` 当成迁移定义 | 改为 `database_schema.py` 定义迁移，pragma 仅保存已应用版本 |
 | 设计把高级展开参数概括为已完全统一 | `[设备-驱动调用]` 明确现有独立读取边界，保留禁止继续新增重复规则的要求 |
 | 设计中旧执行 ID 过滤描述与新的外部执行快照规则冲突 | 完整快照以 runtimeId / snapshotSequence 接收；增量事件按 executionId 过滤，二者分开说明 |
-| GEMINI 重复代理约束、历史链接指向已删除 TS 展开器 | GEMINI 仅指向 AGENTS；旧展开器引用改为明确历史路径，不伪造当前文件 |
+| GEMINI 重复代理约束、历史链接指向已删除 TS 展开器 | 初次整理时 GEMINI 仅指向 AGENTS；2026-10-23 按用户要求移除该冗余入口，统一使用 AGENTS.md；旧展开器路径仍作为历史记录 |
 
 ### 仍然存在的人工维护边界与风险
 
@@ -156,12 +154,12 @@ flowchart TD
 | 构建没有证明契约同步 | `packages/types/package.json` build 只有版本检查与 tsc；所查构建/CI 入口未发现自动契约重生成及差异门禁 | 显式运行生成器并审查 diff；不能以 build 通过替代生成一致性检查 |
 | 设备接口发现不完整反射 | `devices.py:42` 是多方法通配路由，内部手写子路径分派；AppRuntime 的 `DEVICE_CAPABILITIES` 也为手写 | 设备功能变更检查路由、能力表、驱动与客户端，不能声称 OpenAPI 列全每个设备操作 |
 | 类型描述不等于输出强校验 | 设备 envelope 没有对应 `response_model` / `model_validate`；执行 snapshot 与报告 HTTP 则声明输出模型 | 分别记录校验覆盖，生成 TS 不会保留所有 Pydantic 数值限制，也不会自动校验运行数据 |
-| 一部分版本产物尚无直接消费者 | 前端、桌面 generated/appVersion.ts 本次只找到定义；后端 version.py 确有消费者 | 这是未消费产物，不是版本冲突；不要把它描述成界面版本显示的源头 |
-| 源码注释仍可能误导生成方向 | `workflow.py` 顶部保留“基于前端 Interfaces.ts”描述，但现在生成器读取 Python 定义输出 TS | 视为历史来源描述；实际修改方向以生成器为准，未来维护注释时纠正，不能倒过来改生成类型 |
+| 生成版本已有直接消费者 | 前端 `UpdateControl.tsx` 与桌面 `main.ts` 均导入 generated/appVersion.ts 的 `APP_VERSION`；后端消费 version.py | 由 VERSION 同步生成，禁止独立修改；2026-10-23 已静态核对 |
+| 契约注释已校正生成方向 | `workflow.py` 顶部说明 Python 定义经 generate.py 生成前端类型 | 修改源定义后显式生成，不反向维护生成类型；2026-10-23 仅修注释 |
 
-### 本次验证与范围
+### 初次验证与范围（2026-09-20 历史记录）
 
-完成了文档链接存在性、Mermaid 语法解析、版本一致性检查，以及关键源文件/生成写入点的交叉核对。现行筛选脚本已按新输出路径重跑，仍生成 728 条互斥分类及 22 个优先副本。详细命令与最终结果记录在 `.memory/changelog.md` 的 `[文档-架构与来源]` 条目。
+完成了文档链接存在性、Mermaid 语法解析、版本一致性检查，以及关键源文件/生成写入点的交叉核对。当时的研究筛选脚本生成了 728 条分类及 22 个副本；该研究现已迁出，不属于本项目当前验证。详细命令与最终结果记录在 `.memory/changelog.md` 的 `[文档-架构与来源]` 条目。
 
 未进行真机通信、全量契约重新生成对比、数据库迁移、应用构建或视觉验收。这些没有因纯文档整理而自动获得验证。本登记里的参数差异和人工同步点仍是后续维护要求，不是已经修复的代码。
 
@@ -186,7 +184,7 @@ flowchart TD
 | 教学数据 | [tutorialScenario.json](../../apps/frontend/src/components/tutorial/tutorialScenario.json) | Python 模拟器采集，TutorialRuntime 读取和重放；不是独立执行规划算法 |
 | 设备连接与控制 | [deviceLessons.ts](../../apps/frontend/src/components/tutorial/deviceLessons.ts) 与 [课程说明](../tutorial-devices.md) | 使用现有管式炉、MFC 窗口、连接面板和设备 hook；tutorialDeviceScenario.json 存放 Python 模拟器真实路由采集结果，含缺失实验信息的 409 响应 |
 | 会话生命周期 | [tutorialSession.ts](../../apps/frontend/src/components/tutorial/tutorialSession.ts) | 切换数据源，保存和恢复既有组件所消费的数据与界面状态 |
-| 请求与事件 | [runtimeClient.ts](../../apps/frontend/src/runtimeClient.ts) | 同一通信入口与实际 Socket；教学仅规划接口可访问后端 |
+| 请求与事件 | [runtimeClient.ts](../../apps/frontend/src/runtimeClient.ts) | 同一通信入口与实际 Socket；教学允许真实规划预览、ETA 和运行信息只读校验，其他教学写请求由隔离运行时处理 |
 | 步骤规划 | Python ExecutionPlanner | 正常操作和教学请求均调用同一后端预览与 ETA 接口 |
 
 更新规则：改动真实组件后核对教学脚本定位与步骤结果；改动场景、步骤或可见行为后重新验收；录屏仅作开发证据，不随应用发布。验收脚本、截图、录屏原始文件存放忽略目录 `.codex-run/tutorial/`，不进入仓库测试目录。

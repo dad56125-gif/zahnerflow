@@ -2,7 +2,7 @@
 工作流数据契约
 
 统一定义工作流相关的所有数据结构。
-基于前端 Interfaces.ts 中实际使用的类型。
+由 Python 契约与 generate.py 生成前端 TypeScript 类型；修改定义后须重新生成。
 """
 
 from pydantic import Field, ConfigDict, StrictInt

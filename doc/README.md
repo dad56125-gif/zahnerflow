@@ -1,119 +1,96 @@
-> Term / Thales 反编译材料已迁出至同级 `thales-reverse-engineering/`，不属于本项目文档或规则的管理范围。
+# 项目文档目录与维护规则
 
-# 项目文档架构与维护规则
+状态：当前规则。复核日期：2026-10-23。受版本管理的 Markdown 已从 41 份收敛至 18 份；22 份过期或重复文档及两份失效 MCP 配置经确认删除；GEMINI.md 按用户明确要求移除，所有代理统一使用 AGENTS.md。
 
-当前专项：[执行错误分阶段提示与诊断导出](research/execution-diagnostics-2026-10-07.md)（2.12.0，含修改前后对比与验证边界）。
+## 日常入口
 
-状态：当前规则。归属：项目文档维护者；各模块修改者负责同步其相关文档。复核日期：2026-09-20。
+| 文档 | 职责 |
+| --- | --- |
+| [项目介绍](../README.md) | 产品能力与代码地图 |
+| [安装与启动](../INSTALL.md) | 环境、启动、构建、数据目录与发布验收 |
+| [代理指南](../AGENTS.md) | 所有代码代理的唯一入口、版本与提交规则 |
+| [维护纪律](../.memory/rules.md) | 文档先行、语言、设计变更格式 |
+| [当前设计](../.memory/design.md) | 架构、运行时、设备、数据流和接口的现行约束 |
+| [设计变更](../.memory/changelog.md) / [发布日志](../CHANGELOG.md) | 原因与验证 / 用户可见版本变化 |
+| [来源登记](architecture/source-of-truth.md) | 定义文件、生成关系、消费者与人工同步点 |
+| [CLI 使用](guides/cli-agent.md) | 命令行接入同一运行时 |
+| [数据规范](reference/data-contracts.md) | 命名、单位与文件输出 |
+| [视觉规范](reference/design-system.md) | 当前令牌、样式及复用约束 |
+| [停止与节点扩展](reference/workflow-stop.md) | 公共停止机制与节点接入要求 |
+| [教学样式](tutorial-style.md) / [设备课程](tutorial-devices.md) / [SOP 课程](tutorial-proton-sop.md) | 真实组件教学、课程映射与实验来源边界 |
 
-本文是文档分类、归属和新增流程的唯一入口。运行架构由 [当前设计](../.memory/design.md) 维护；代码和文档的来源关系由 [来源登记与核查](architecture/source-of-truth.md) 维护。本文不另写一份运行架构。
+## 固定基线研究
 
-## 目录与层级
+- [功能全景](research/feature-network/README.md)：2026-10-08、2.12.0 的图、证据和问题分类，不代表当前主线验收。
+- [版本演进](research/release-evolution/README.md)：用户指定基线、逐提交账本、版本快照与历史证据定位。个人技能持有绘图流程，项目只保存具体数据。
 
-```text
-zahnerflow-main/
-├── README.md                     项目介绍与导航
-├── INSTALL.md                    当前安装、启动与构建操作
-├── AGENTS.md                     代理工作入口、环境和提交约束
-├── GEMINI.md                     旧工具入口，只指向 AGENTS.md
-├── CHANGELOG.md                  应用版本发布记录
-├── .memory/
-│   ├── rules.md                  项目维护纪律与设计记录格式
-│   ├── design.md                 当前架构与设计约束，按稳定锚点组织
-│   └── changelog.md              设计变化的原因、影响与验证
-├── doc/
-│   ├── README.md                 文档架构、完整目录与新增规则（本页）
-│   ├── architecture/
-│   │   └── source-of-truth.md     功能源头、派生链与冲突核查
-│   ├── guides/
-│   │   └── cli-agent.md          CLI 使用方法
-│   ├── reference/
-│   │   ├── data-contracts.md     数据命名、单位、契约维护说明
-│   │   └── design-system.md      视觉规范与样式维护说明
-│   ├── research/
-│   │   └── unroll-modal-redesign-2026-09-20.md  展开执行步骤 modal 改版前现状复核
-│   └── insight/
-│       ├── 1.0.0/               该版本设计、审计、决策和复盘快照
-│       └── 2.2.1/               优化前评估、过程和交付快照
-└── .codex-run/                  已忽略的临时核查输出
-```
+这两个入口随各自数据保留；旧单次任务报告不再各设常驻入口。JSON、HTML、截图、发布基线与测量数据不在本次删除范围。
 
-`doc/` 是受版本管理的正文目录，不再并列建立 `docs/` 正文体系。已有忽略规则 `docs/api/` 仅表示可能的自动生成输出，不代表已存在或已实现生成流程。
+## 目录
 
-## 文档架构图
+~~~text
+.memory/                维护纪律、当前设计、设计变化
+README.md / INSTALL.md  产品入口与使用操作
+AGENTS.md               所有代码代理的唯一入口
+CHANGELOG.md            应用发布记录
+doc/
+  README.md             本目录与维护规则
+  architecture/         来源登记
+  guides/               CLI 使用
+  reference/            数据、视觉、停止规范
+  tutorial-*.md         三份不同职责的教学说明
+  research/
+    feature-network/    固定基线的功能图与证据
+    release-evolution/  逐提交事实与快照
+.codex-run/             已忽略的临时核查输出
+~~~
 
-箭头表示导航或职责归属，不表示代码生成。
+## 维护方式
 
-```mermaid
-flowchart TD
-    Root["README.md · 项目入口"] --> Install["INSTALL.md · 操作说明"]
-    Root --> Catalog["doc/README.md · 文档治理与目录"]
-    Root --> Agent["AGENTS.md · 代理入口"]
-    Legacy["GEMINI.md · 旧入口"] --> Agent
-    Agent --> Rules[".memory/rules.md · 维护纪律"]
-    Agent --> Design[".memory/design.md · 当前设计"]
-    Catalog --> Design
-    Catalog --> Sources["architecture/ · 源头与派生关系"]
-    Catalog --> Guides["guides/ · 使用方法"]
-    Catalog --> Reference["reference/ · 专题规范"]
-    Catalog --> Research["research/ · 研究与证据"]
-    Catalog --> History["insight/ · 历史快照"]
-    Design --> Decisions[".memory/changelog.md · 设计演进"]
-    Catalog --> Releases["CHANGELOG.md · 发布记录"]
-    Research -. "引用本地证据，不随发布分发" .-> Evidence["archive/ · 原件与分析产物"]
-```
+1. 已有主题直接更新；不为每次任务新增文档或根目录交接文件。只有独立读者任务且现有主题无法容纳时才新增。
+2. 当前设计写现状，发布日志写版本变化，设计日志写原因和验证。版本值、默认值、契约优先链接定义，禁止重复维护。
+3. 修改前核对代码、真实路由和返回值；定义变更沿来源登记检查消费者与生成器，不直接修补生成结果。
+4. 架构、接口、设备、数据流、启动或持久化变化，同步 design.md 对应锚点及 changelog.md。目录治理变化使用 `[文档-架构与来源]`。
+5. 文档标明状态、来源和复核日期；历史验证只证明当时范围。研究图不会自动随代码更新，未完成项不能写为已通过。
+6. 完成前检查链接、引用、设计锚点、版本策略和差异。只改文档时不为形式重跑设备或发布流程；按项目规则提交中文 Git 提交。
+7. 不另建 docs/ 正文体系。临时验证放忽略目录；Thales / Term 研究属于同级独立项目，本仓库不管理其材料。
 
-## 各类文档的职责与归属
+## 历史追溯
 
-| 层级 / 类别 | 负责维护者 | 可以定义什么 | 不应承担什么 |
-| --- | --- | --- | --- |
-| 根入口 README | 项目维护者 | 产品概述、导航 | 复制完整安装手册、把历史建议列为当前需求 |
-| 安装 INSTALL | 启动与打包模块维护者 | 经脚本核对的操作步骤 | 独立维护版本号、虚构测试命令 |
-| 代理入口 AGENTS | 项目维护者 | 环境、提交、版本及必读入口 | 与专题规范维护两份不同规则 |
-| 项目记忆 rules / design | 设计变更的实施者 | 更新纪律 / 当前设计约束 | 未实现愿景、逐行复述代码 |
-| 来源登记 architecture | 涉及来源链的模块维护者 | 定义文件、生成步骤、消费者和已知问题 | 取代契约源码或生成器 |
-| 使用说明 guides | 功能维护者 | 用户怎样使用当前功能 | 定义第二套 API、默认值或状态机 |
-| 专题规范 reference | 契约 / 样式维护者 | 命名、单位、复用约束及其代码位置 | 手工复制整份生成类型、另定运行数值 |
-| 研究 research | 研究任务负责人 | 有证据的结论、假设、验证缺口 | 宣布尚未接入的设备能力已可用 |
-| 历史 insight / research/history | 归档者 | 当时的事实和决策背景 | 约束当前代码或自动创建待办 |
-| 发布 / 设计日志 | 变更实施者 | 用户可见版本变化 / 设计原因 | 充当当前设计正文 |
-| 本地材料 archive / 临时输出 | 研究或核查负责人 | 原件、哈希、工具输出、验证记录 | 作为克隆仓库后必然可用的文件 |
+以下原件均已核验存在于 Git 提交 `237547c92d4950d857d8cf3c9296e3b55e32e637`，无需再复制成一份大归档。可离线执行 `git show 237547c92d4950d857d8cf3c9296e3b55e32e637:<原路径>` 查看，或从 Git 历史恢复。新设计不受历史任务指令约束。
 
-真实行为先核对代码；设计意图查 `.memory/design.md`。发现二者冲突时记录并修正过期文档，不可用历史文档覆盖当前实现，也不可借代码现状静默取消明确的维护约束。
+已移除以下 23 份 Markdown，现存 18 份的职责见上文：
 
-## 当前目录
+- `doc/insight/1.0.0/README.md`
+- `doc/insight/1.0.0/changelog-full-history.md`
+- `doc/insight/1.0.0/changelog-summary.md`
+- `doc/insight/1.0.0/decisions.md`
+- `doc/insight/1.0.0/design-archive.md`
+- `doc/insight/1.0.0/design-current-detail-archive.md`
+- `doc/insight/1.0.0/frontend_bem_enforcement_audit.md`
+- `doc/insight/1.0.0/frontend_checkpoint_2026-06-19_bem_pause.md`
+- `doc/insight/1.0.0/lessons-learned.md`
+- `doc/insight/1.0.0/next-version-notes.md`
+- `doc/insight/1.0.0/运行时间估算与倒计时功能设计.md`
+- `doc/insight/2.2.1/README.md`
+- `doc/insight/2.2.1/optimization-progress.md`
+- `doc/insight/2.2.1/optimization-results-2026-09-08.md`
+- `doc/insight/2.2.1/project-assessment-2026-09-07.md`
+- `doc/research/desktop-baseline-update-tree-2026-10-07.md`
+- `doc/research/execution-diagnostics-2026-10-07.md`
+- `doc/research/unroll-modal-redesign-2026-09-20.md`
+- `doc/research/update-entry-placement-2026-10-19.md`
+- `doc/research/feature-network/findings.md`
+- `GEMINI.md`
+- `handoff.MD`
+- `功能设计.MD`
 
-- 功能全景：[当前主线功能网络调查](research/feature-network/README.md)（独立研究，不复用版本演进账本）。
-- 当前设计：[设计锚点](../.memory/design.md)、[维护纪律](../.memory/rules.md)、[来源登记与核查](architecture/source-of-truth.md)。
-- 使用：[安装启动](../INSTALL.md)、[CLI 与 Agent](guides/cli-agent.md)。
-- 规范：[数据与命名](reference/data-contracts.md)、[视觉与样式](reference/design-system.md)、[工作流停止与节点扩展](reference/workflow-stop.md)。
-- 研究：[展开执行步骤 modal 改版前现状复核](research/unroll-modal-redesign-2026-09-20.md)。
-- 更新入口：[检查更新控件位置评估](research/update-entry-placement-2026-10-19.md)（研究建议，尚未实现）。
-- 更新核查：[电脑版打包基线之后的更新与提交树](research/desktop-baseline-update-tree-2026-10-07.md)。
-- 演进记录：[事实迁移与证据](research/release-evolution/README.md)、[用户指定基线](reference/release-baselines.json)、[逐提交账本](research/release-evolution/commit-facts.json)、[2.12.0 展示输入](research/release-tree-2.12.0.json)、[版本快照](research/release-evolution/snapshots/2.12.0/snapshot.json)。行为与绘图实现由个人技能 `git-release-evolution` 提供，项目只保存具体记录与派生产物。
-- 历史：[1.0.0 归档](insight/1.0.0/README.md)、[2.2.1 归档](insight/2.2.1/README.md)。
-- 变化：[发布日志](../CHANGELOG.md)、[设计演进](../.memory/changelog.md)。
+承接关系：1.0.0/2.2.1 的现行规则已由当前设计和来源登记维护，历史原件保留在 Git；展开、诊断和更新实施规则归当前设计，发布身份由 INSTALL 与演进入口追溯；面积需求归来源登记；功能调查问题分类合入该目录 README；过期交接不再承担当前任务入口。
 
-## 新增与维护流程
+## 本地目录清理（2026-10-23）
 
-1. 先查本目录和来源登记。已有主题更新原文；只有独立读者任务或独立证据范围才新增文件。默认不要新增根目录文档。
-2. 选择上表唯一主类别，并在正文开头写明“状态、归属、来源、复核日期”。状态使用“当前规则 / 当前使用说明 / 研究结论 / 历史快照 / 派生产物”。研究结论必须分开写已证实、推断和待验证。
-3. 定义事实只维护一处。正文链接源码路径和符号；版本、契约、默认值等可变数值优先指向定义。确需摘录时标明复核日期、来源和更新触发条件，不把摘录称为源头。
-4. 目录结构用文本 tree。架构、依赖和来源图使用 Mermaid；箭头注明“生成、导入、调用、存储、展示或引用”，手工同步不能画成自动生成。
-5. 改动定义时沿 [来源链](architecture/source-of-truth.md) 检查消费者和生成步骤，先改定义再生成。不要直接修补生成类型、构建输出、报告或缓存来改变功能。
-6. 改变架构、接口、设备、启动或持久化时，同步 `.memory/design.md` 对应锚点，并在 `.memory/changelog.md` 追加原因、变更、设计影响和验证。只修改文档目录也要维护 `[文档-架构与来源]`。
-7. 研究转为实现须有代码、验证和设计锚点；不能只移动研究报告或改标题。结论被替代时原文加“已替代”及新入口，再放入 `history/`，保留当时证据。
-8. 新增文件登记到本目录或其专题 README。移动文件时修复 Markdown 链接和正文路径；历史内容仅修复路径、状态说明和明确勘误，保留当时结论。
-9. 完成前检查链接、Mermaid 语法、引用文件和符号、生成关系、设计锚点、版本策略及 Git 差异。核查工具输出放忽略目录。按项目规则提交，不混入其他任务的改动。
+经用户确认删除 `.agents/`、`.playwright-mcp/`、`.pytest_cache/`、`.codex-run/pyinstaller-build/`，共 83,450,141 字节；这些旧任务输出、浏览器验证副本和可重建缓存不属于应用运行依赖。历史记录里的对应本地证据路径不再保证可访问，受版本管理的研究 JSON/HTML/截图未删除。保留 `.git`、`.github`、`.memory`、`.venv` ；`.codex-run` 只保留后续核查可用的脚本和小体积验收记录；用户明确认为 `.git_backup_20260618` 无保留价值，已按要求删除，包含其独有历史对象；当前 `.git` 保留。
 
-新文档开头可使用：`状态：当前使用说明。归属：CLI 维护者。来源：apps/zahnerflow_cli/。复核日期：YYYY-MM-DD。` 自动生成文档还必须注明生成器、命令、输入和“勿手改”。
+本地只用于开发，不常驻保存旧安装包。2026-10-23 已核对远端 2.12.0、2.13.1、2.14.0 的安装包大小和 SHA256 与本地一致；用户同时授权删除未在远端找到的 1.0.0、1.0.5、1.0.6、2.11.2 本地旧安装包。已清理安装目录、提取副本、下载分片和后端发布产物（本阶段 5,554,915,732 字节），保留源码、开发依赖与正式实验数据。今后发布附件确认远端上传及摘要一致后清理本地安装包及打包临时副本。
 
-## 教程文档
-
-- [教学样式](tutorial-style.md)
-- [设备教程](tutorial-devices.md)
-- [质子导体 SOP 教程](tutorial-proton-sop.md)
-
-## 当前会话交接
-
-用户指定的根目录 [handoff.MD](../handoff.MD) 是本次会话交接快照，记录已完成改动、验证和下一会话入口，不替代当前设计文档。
+日常开发通过 INSTALL 中的 `pnpm desktop:dev` 打开 Electron；用户明确停用的 `start-all.bat`、`start-simulator.bat` 已移除。
