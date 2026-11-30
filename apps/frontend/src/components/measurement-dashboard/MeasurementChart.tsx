@@ -183,6 +183,11 @@ nodeIndices: eisNodeIndices,
 activeExecutionId,
 });
 
+const chartOptionGettersRef = useRef<{ eis: () => echarts.EChartsCoreOption; ivt: () => echarts.EChartsCoreOption }>({
+  eis: () => ({}),
+  ivt: () => ({}),
+});
+
 // 初始化图表
 useEffect(() => {
 if (!chartRef.current) return;
@@ -192,7 +197,7 @@ chartInstance.current = echarts.init(chartRef.current);
 }
 
 // 根据节点类型选择图表配置
-const option = isEisNode ? getEisChartOption() : getIvtChartOption();
+const option = isEisNode ? chartOptionGettersRef.current.eis() : chartOptionGettersRef.current.ivt();
 chartInstance.current.setOption(option, true);
 
 // ✅ 使用 ResizeObserver 监听容器尺寸变化
@@ -216,7 +221,7 @@ chartInstance.current = null;
 useEffect(() => {
 if (!chartInstance.current) return;
 const frameId = requestAnimationFrame(() => {
-const option: echarts.EChartsCoreOption = isEisNode ? getEisChartOption() : getIvtChartOption();
+const option: echarts.EChartsCoreOption = isEisNode ? chartOptionGettersRef.current.eis() : chartOptionGettersRef.current.ivt();
 delete option.series;
 chartInstance.current?.setOption(option);
 if (!isEisNode) {
@@ -628,6 +633,8 @@ return 'I-V-T';
 const isAdvancedNode = nodeType
 ? NODE_CONFIGS[nodeType as keyof typeof NODE_CONFIGS]?.category === 'advanced_measurement'
 : false;
+
+chartOptionGettersRef.current = { eis: getEisChartOption, ivt: getIvtChartOption };
 
 return (
 <div

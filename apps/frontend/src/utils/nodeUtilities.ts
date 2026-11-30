@@ -1,10 +1,10 @@
 import { appStorage } from '../tutorialEnvironment';
 // --- START OF FILE apps/frontend/src/utils/NodeUtilities.ts ---
 
-import type { NodeType, NodeCategory, WorkflowNode, WorkstationType } from '@zahnerflow/types';
+import type { NodeType, NodeCategory, WorkflowNode } from '@zahnerflow/types';
 import type { NodeConfig } from '../types/NodeConfiguration';
 import type { NodeParameters } from '../types/NodeConfiguration';
-import { NODE_CONFIGS, NODE_CATEGORY_NAMES, ZAHNER_NODE_CONFIGS, NODE_GROUPS, ZAHNER_NODE_GROUPS } from '../types/NodeConfiguration';
+import { NODE_CONFIGS, NODE_CATEGORY_NAMES } from '../types/NodeConfiguration';
 import { nextScheduledStart, scheduledStartConfigFromDate } from './scheduledStart';
 
 // --- 1. 存储相关的常量与逻辑 ---
@@ -85,22 +85,6 @@ export function getNodeConfig(type: NodeType): NodeConfig {
     return NODE_CONFIGS['wait_delay']; 
   }
   return config;
-}
-
-// [UI兼容] 根据工作站获取配置 (目前指向同一组配置)
-export function getNodeConfigByWorkstation(type: string, workstation: WorkstationType): NodeConfig {
-  if (workstation === 'zahner-zennium') {
-    return ZAHNER_NODE_CONFIGS[type as NodeType] || NODE_CONFIGS[type as NodeType];
-  }
-  return NODE_CONFIGS[type as NodeType];
-}
-
-// [UI兼容] 根据工作站获取分组列表 (侧边栏使用)
-export function getNodeGroupsByWorkstation(workstation: WorkstationType): Record<NodeCategory, string[]> {
-  if (workstation === 'zahner-zennium') {
-    return ZAHNER_NODE_GROUPS;
-  }
-  return NODE_GROUPS;
 }
 
 export function getNodeCategoryName(category: NodeCategory): string {

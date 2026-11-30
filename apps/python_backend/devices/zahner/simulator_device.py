@@ -10,7 +10,6 @@ import time
 from typing import Callable
 
 from devices.zahner import logic
-from devices.zahner.real_device import _calculate_stats
 
 
 class ZahnerSimulator:
@@ -55,7 +54,7 @@ class ZahnerSimulator:
 
         output_file = result.get("output_file") or result.get("full_path")
         if output_file and not result.get("csv_written_by_sink") and os.path.exists(output_file):
-            stats = _calculate_stats(result.get("csv_path") or output_file)
+            stats = logic.calculate_stats(result.get("csv_path") or output_file)
             if stats:
                 result["statistics"] = stats
         return result
@@ -71,10 +70,10 @@ class ZahnerSimulator:
             # 开始本工步即清零本步统计与计数；即使本步零点失败也不继承上一步。
             sink.reset_step(advanced_step_index, advanced_cycle_index)
 
-        min_current = float(params.get("min_current", -2.0))
-        max_current = float(params.get("max_current", 2.0))
-        min_voltage = float(params.get("min_voltage", -5.0))
-        max_voltage = float(params.get("max_voltage", 5.0))
+        min_current = float(params.get("min_current", logic.DEFAULT_SAFETY_LIMITS["min_current"]))
+        max_current = float(params.get("max_current", logic.DEFAULT_SAFETY_LIMITS["max_current"]))
+        min_voltage = float(params.get("min_voltage", logic.DEFAULT_SAFETY_LIMITS["min_voltage"]))
+        max_voltage = float(params.get("max_voltage", logic.DEFAULT_SAFETY_LIMITS["max_voltage"]))
         points = max(1, int(math.ceil(duration / interval)))
         records = []
         saved = 0
@@ -199,6 +198,10 @@ class ZahnerSimulator:
         if mode == "voltage_ramp":
             start = float(params.get("start_voltage", 0.0))
             end = float(params.get("end_voltage", 1.0))
+            if str(params.get("start_voltage_reference", "absolute")).lower() == "ocv":
+                start += self.ocv
+            if str(params.get("end_voltage_reference", "absolute")).lower() == "ocv":
+                end += self.ocv
             setpoint = self._ramp_setpoint(start, end, t, duration)
             current = (setpoint - self.ocv) / max(self.series_resistance, 1e-9) + noise_i
             return setpoint + noise_v, current, setpoint

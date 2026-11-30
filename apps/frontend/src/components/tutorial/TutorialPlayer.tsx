@@ -4,7 +4,7 @@ import TutorialRunner, { type TutorialController, type TutorialEvent } from './T
 import { tutorialLessons } from './tutorialLessons';
 import type { TutorialSession } from './tutorialSession';
 import { runtimeSocket } from '../../runtimeClient';
-import { WORKFLOW_SNAPSHOT } from '../../eventContracts';
+import { WORKFLOW_SNAPSHOT } from '@zahnerflow/types';
 import type { ExecutionSnapshot } from '@zahnerflow/types';
 
 export default function TutorialPlayer({ lessonId, session, onClose, onReplay }: {

@@ -1,5 +1,5 @@
 import { tutorialOutlines } from "./tutorialOutlines";
-import type { TutorialLesson, TutorialStep } from "./tutorialLessons";
+import type { TutorialLesson, TutorialStep } from "./tutorialTypes";
 
 const furnace = ".workspace-device-modal--furnace";
 const mfc = ".workspace-device-modal--mfc";

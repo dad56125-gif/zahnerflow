@@ -4,7 +4,7 @@ import { registerWorkspaceParticipant } from '../tutorialEnvironment';
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { EnrichedEisData, IterationPathEntry } from '@zahnerflow/types';
-import { WORKFLOW_EIS, WORKFLOW_NODES_RESET } from '../eventContracts';
+import { WORKFLOW_EIS, WORKFLOW_NODES_RESET } from '@zahnerflow/types';
 import { runtimeSocket } from '../runtimeClient';
 import { iterationPathKey } from '../utils/iterationPath';
 

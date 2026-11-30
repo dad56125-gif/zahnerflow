@@ -2,7 +2,8 @@ import { selectCanvasEditable, useExecutionStore } from '../state/executionState
 import React from 'react';
 import type { NodeCategory, NodeType, WorkstationType } from '@zahnerflow/types';
 import { useCanvasStore } from '../state/canvasStore';
-import { getNodeConfigByWorkstation, getNodeCategoryName } from '../utils/nodeUtilities'
+import { NODE_CONFIGS } from '../types/NodeConfiguration';
+import { getNodeCategoryName } from '../utils/nodeUtilities';
 import { NodeIconSvg } from './NodeIconSvg';
 const HIDDEN_NODE_LIBRARY_TYPES = new Set(['startup', 'shutdown']);
 
@@ -36,7 +37,7 @@ export const LeftPanel: React.FC<LeftPanelProps> = ({ nodeGroups, selectedWorkst
 
   const getNodeConfig = (nodeType: string) => {
     if (selectedWorkstation) {
-      return getNodeConfigByWorkstation(nodeType, selectedWorkstation);
+      return NODE_CONFIGS[nodeType as NodeType] || null;
     }
     return null;
   };

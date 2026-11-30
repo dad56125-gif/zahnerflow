@@ -160,19 +160,21 @@ def generate_events_ts(events_module) -> str:
     return "\n".join(lines)
 
 
-def generate():
+def generate(output_dir: str | None = None):
     """主生成函数"""
     # 确定路径
     script_dir = os.path.dirname(os.path.abspath(__file__))
     shared_dir = os.path.dirname(script_dir)
     project_root = os.path.dirname(os.path.dirname(shared_dir))
-    output_dir = os.path.join(project_root, "packages", "types", "src", "contracts")
+    if output_dir is None:
+        output_dir = os.path.join(project_root, "packages", "types", "src", "contracts")
 
     os.makedirs(output_dir, exist_ok=True)
 
     # 导入所有 contract 模块
     sys.path.insert(0, shared_dir)
     from contracts.furnace import (
+        FURNACE_LIMITS,
         FurnaceStatus, ProgramSegment, FurnacePreset,
         FurnaceConnectRequest, FurnaceConfig, SegmentProgress,
     )
@@ -180,7 +182,9 @@ def generate():
         MfcDeviceInfo, MfcStatus, MfcSetpointRequest, MfcScanRequest,
     )
     from contracts.workflow import (
-        WorkstationType, NodeType, NodeCategory, EXECUTION_PHASE_VALUES, ExecutionPhase, NodeStatus,
+        WORKSTATION_TYPE_VALUES, NODE_TYPE_VALUES, NODE_CATEGORY_VALUES,
+        EXECUTION_PHASE_VALUES, EXECUTION_PHASE_SPECS,
+        WorkstationType, NodeType, NodeCategory, ExecutionPhase, NodeStatus,
         WorkflowNode, WorkflowValidationIssue, WorkflowValidationDetails, Workflow, IterationPathEntry, ExecutionSnapshot, CurrentStep, ExecutionEtaSnapshot,
         ExecutionEtaStep, NodeTiming, LoopProgress, WorkflowEtaEstimate,
         ExecutionStartRequest, ExecutionPreviewRequest, UnrolledWorkflowStep, WorkflowUnrollPreview,
@@ -210,8 +214,14 @@ def generate():
         furnace_content.append(model_to_interface(model))
         furnace_content.append("")
 
-    # 追加兼容别名
+    # 追加兼容别名与权威限制常量
     furnace_content.append("export type FurnaceSample = FurnaceStatus;")
+    furnace_content.append("")
+    furnace_content.append(
+        "export const FURNACE_LIMITS = "
+        + json.dumps(FURNACE_LIMITS, ensure_ascii=False, indent=2)
+        + " as const;"
+    )
     furnace_content.append("")
 
     with open(os.path.join(output_dir, "furnace.ts"), "w", encoding="utf-8") as f:
@@ -257,28 +267,27 @@ def generate():
         workflow_content.append(model_to_interface(model))
         workflow_content.append("")
 
-    # 写入枚举类型（Python 的简单类型别名无法自动转为 TS 联合类型）
+    # 写入枚举类型与规范（直接源自 contracts/workflow.py）
+    node_type_union = " | ".join(repr(item) for item in NODE_TYPE_VALUES)
+    node_category_union = " | ".join(repr(item) for item in NODE_CATEGORY_VALUES)
+    workstation_union = " | ".join(repr(item) for item in WORKSTATION_TYPE_VALUES)
     workflow_content.extend([
         "/** 工作站类型 */",
-        "export type WorkstationType = 'zahner-zennium';",
+        f"export type WorkstationType = {workstation_union};",
         "",
         "/** 节点类型 */",
-        "export type NodeType =",
-        "  | 'startup' | 'shutdown'",
-        "  | 'change_temperature' | 'change_gas_flow'",
-        "  | 'eis_potentiostatic' | 'eis_galvanostatic'",
-        "  | 'ocp_measurement'",
-        "  | 'chronoamperometry' | 'chronopotentiometry'",
-        "  | 'voltage_ramp' | 'current_ramp'",
-        "  | 'galvanostatic_switching' | 'potentiostatic_switching'",
-        "  | 'galvanostatic_step_ramp' | 'potentiostatic_step_ramp'",
-        "  | 'loop_start' | 'loop_end' | 'wait_delay' | 'scheduled_start' | 'workflow_block';",
+        f"export type NodeType = {node_type_union};",
         "",
         "/** 节点分类 */",
-        "export type NodeCategory = 'device' | 'basic_measurement' | 'advanced_measurement' | 'flow_control';",
+        f"export type NodeCategory = {node_category_union};",
         "",
         "/** 执行阶段 */",
         f"export type ExecutionPhase = {' | '.join(repr(phase) for phase in EXECUTION_PHASE_VALUES)};",
+        "",
+        "/** 执行阶段语义规范（唯一权威源：apps/shared/contracts/workflow.py） */",
+        "export const EXECUTION_PHASE_SPECS = "
+        + json.dumps(EXECUTION_PHASE_SPECS, ensure_ascii=False, indent=2)
+        + " as const;",
         "",
         "/** 节点状态 */",
         "export type NodeStatus = ExecutionPhase;",
@@ -402,5 +411,23 @@ def generate():
 
 
 if __name__ == "__main__":
-    print("🔄 Generating TypeScript types from Pydantic models...\n")
-    generate()
+    if "--check" in sys.argv[1:]:
+        import tempfile, shutil
+        project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+        target_dir = os.path.join(project_root, "packages", "types", "src", "contracts")
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            generate(output_dir=tmp_dir)
+            drifted = []
+            for name in os.listdir(tmp_dir):
+                expected = open(os.path.join(tmp_dir, name), encoding="utf-8").read()
+                actual_path = os.path.join(target_dir, name)
+                actual = open(actual_path, encoding="utf-8").read() if os.path.exists(actual_path) else None
+                if expected != actual:
+                    drifted.append(name)
+            if drifted:
+                print(f"❌ 契约派生文件已漂移，请重新运行 generate.py: {', '.join(drifted)}")
+                sys.exit(1)
+            print("✅ 契约派生文件一致性检查通过")
+    else:
+        print("🔄 Generating TypeScript types from Pydantic models...\n")
+        generate()

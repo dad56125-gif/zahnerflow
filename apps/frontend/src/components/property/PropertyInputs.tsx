@@ -5,6 +5,8 @@ import { getParameterEnumLabel, getParameterPlaceholder, enumValues } from './pr
 import { MfcDeviceInfo } from '../../modules/mfc/mfcTypes';
 import type { NodeParameterValue } from '../../types/NodeConfiguration';
 import {
+  FURNACE_RATE_MAX_C_PER_MIN,
+  FURNACE_RATE_MIN_C_PER_MIN,
   FURNACE_TEMPERATURE_MAX_C,
   FURNACE_TEMPERATURE_MIN_C,
   FURNACE_TEMPERATURE_RANGE_LABEL
@@ -297,16 +299,16 @@ export const TemperatureInput: React.FC<BaseInputProps> = (props) => {
           if (disabled) return;
           if (!e.target.value.trim()) { onChange(paramKey, ''); setLocalValue(''); return; }
           const numValue = parseNumericInput(e.target.value, Number(defaultValue));
-          const correctedValue = Math.max(0.1, Math.min(20, numValue));
+          const correctedValue = Math.max(FURNACE_RATE_MIN_C_PER_MIN, Math.min(FURNACE_RATE_MAX_C_PER_MIN, numValue));
           onChange(paramKey, correctedValue);
           setLocalValue(correctedValue);
         }}
         className="input glass"
-        min={0.1}
-        max={20}
+        min={FURNACE_RATE_MIN_C_PER_MIN}
+        max={FURNACE_RATE_MAX_C_PER_MIN}
         step={0.1}
         placeholder={getParameterPlaceholder(paramKey)}
-        title="温度变化速率 (0.1-20 °C/min)"
+        title={`温度变化速率 (${FURNACE_RATE_MIN_C_PER_MIN}-${FURNACE_RATE_MAX_C_PER_MIN} °C/min)`}
       />
     );
   }

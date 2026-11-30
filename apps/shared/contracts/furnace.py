@@ -9,6 +9,22 @@ from pydantic import Field, field_validator
 from typing import Optional, List
 from ._base import ContractModel
 
+FURNACE_MIN_TEMPERATURE_C = 25
+FURNACE_MAX_TEMPERATURE_C = 1100
+FURNACE_HARDWARE_SEGMENT_COUNT = 30
+FURNACE_PROGRAM_SEGMENT_COUNT = 27
+FURNACE_RATE_MIN_C_PER_MIN = 0.1
+FURNACE_RATE_MAX_C_PER_MIN = 20.0
+
+FURNACE_LIMITS = {
+    "minTemperatureC": FURNACE_MIN_TEMPERATURE_C,
+    "maxTemperatureC": FURNACE_MAX_TEMPERATURE_C,
+    "hardwareSegmentCount": FURNACE_HARDWARE_SEGMENT_COUNT,
+    "programSegmentCount": FURNACE_PROGRAM_SEGMENT_COUNT,
+    "rateMinCPerMin": FURNACE_RATE_MIN_C_PER_MIN,
+    "rateMaxCPerMin": FURNACE_RATE_MAX_C_PER_MIN,
+}
+
 
 class FurnaceStatus(ContractModel):
     """

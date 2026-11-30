@@ -1,6 +1,7 @@
 """In-process device registry for the single-port local backend."""
 
 from __future__ import annotations
+from time_utils import utc_now_iso
 
 import threading
 from datetime import datetime, timezone
@@ -541,5 +542,5 @@ def _normalize_mfc_status(status: dict, info=None) -> dict:
         "digitalSetpointPercent": round((setpoint_sccm / max_flow) * 100, 2) if max_flow else 0,
         "activeSetpointPercent": round((setpoint_sccm / max_flow) * 100, 2) if max_flow else 0,
         "connectionStatus": status.get("connection_status", "connected"),
-        "lastCommunication": status.get("last_communication", datetime.utcnow().isoformat() + "Z"),
+        "lastCommunication": status.get("last_communication", utc_now_iso()),
     }

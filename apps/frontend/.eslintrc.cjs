@@ -15,7 +15,22 @@ module.exports = {
       { allowConstantExport: true },
     ],
     'no-unused-vars': 'off',
+    'no-alert': 'error',
+    'no-console': ['error', { allow: ['warn', 'error'] }],
     '@typescript-eslint/no-unused-vars': ['warn', { 'argsIgnorePattern': '^_.*' }],
     '@typescript-eslint/no-explicit-any': 'warn'
   },
+  overrides: [
+    {
+      files: ['src/hooks/**/*', 'src/state/**/*', 'src/modules/**/*', 'src/utils/**/*', 'src/types/**/*'],
+      rules: {
+        'no-restricted-imports': ['error', {
+          patterns: [
+            { group: ['**/components/**', '../components/**', '../../components/**'], message: '下层模块禁止反向导入 components/' },
+            { group: ['**/packages/types/src/**'], message: '请通过 @zahnerflow/types 包入口导入共享类型' }
+          ]
+        }]
+      }
+    }
+  ],
 }

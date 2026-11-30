@@ -3,6 +3,8 @@ import type { ProgramSegment } from '../../modules/furnace/furnaceTypes';
 import { SegmentValidator } from '../../modules/furnace/segmentValidation';
 import { FURNACE_PROGRAM_SEGMENT_COUNT } from '../../modules/furnace/temperatureLimits';
 import { SpacedCjkText } from '../common/SpacedCjkText';
+import { ConfirmDialog } from '../shared/ConfirmDialog';
+import { useAppStore } from '../../state/appStore';
 
 interface ProgramEditorProps {
   segments: ProgramSegment[];
@@ -49,18 +51,13 @@ export const ProgramEditor: React.FC<ProgramEditorProps> = memo(({
     }
   }, [inputs]);
 
+  const [confirmWriteOpen, setConfirmWriteOpen] = useState(false);
+
   const handleRead = useCallback(() => {
     void onRead();
   }, [onRead]);
 
-  const handleWrite = useCallback(() => {
-    if (!SegmentValidator.hasValidData(inputs)) {
-      alert('请输入至少一个程序段的温度或时间数据！');
-      return;
-    }
-
-    if (!confirm('确认写入？')) return;
-
+  const executeWrite = useCallback(() => {
     const segments: ProgramSegment[] = [];
     for (let i = 1; i <= FURNACE_PROGRAM_SEGMENT_COUNT; i++) {
       const temp = parseInt(inputs[`temp_${i}`] || '0');
@@ -71,6 +68,14 @@ export const ProgramEditor: React.FC<ProgramEditorProps> = memo(({
     }
     void onWrite(segments);
   }, [inputs, onWrite]);
+
+  const handleWrite = useCallback(() => {
+    if (!SegmentValidator.hasValidData(inputs)) {
+      useAppStore.getState().addNotification({ type: 'warning', title: '数据为空', message: '请输入至少一个程序段的温度或时间数据！' });
+      return;
+    }
+    setConfirmWriteOpen(true);
+  }, [inputs]);
 
   return (
     <div className="presets-tab">
@@ -132,6 +137,15 @@ export const ProgramEditor: React.FC<ProgramEditorProps> = memo(({
           })}
         </div>
       </div>
+      <ConfirmDialog
+        open={confirmWriteOpen}
+        title="写入程序段"
+        message="确认写入程序段到管式炉？"
+        confirmText="确认写入"
+        variant="warning"
+        onOpenChange={setConfirmWriteOpen}
+        onConfirm={executeWrite}
+      />
     </div>
   );
 });

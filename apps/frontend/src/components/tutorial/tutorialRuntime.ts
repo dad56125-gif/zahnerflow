@@ -15,7 +15,7 @@ import {
   WORKFLOW_NODES_RESET,
   WORKFLOW_NODE_STATUS,
   DEVICE_STATUS_UPDATE,
-} from "../../eventContracts";
+} from "@zahnerflow/types";
 import scenario from "./tutorialScenario.json";
 import deviceScenario from "./tutorialDeviceScenario.json";
 

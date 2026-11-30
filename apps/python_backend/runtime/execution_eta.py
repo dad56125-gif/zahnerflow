@@ -5,6 +5,7 @@ learns from successful completed steps stored on this machine.
 """
 
 from __future__ import annotations
+from time_utils import utc_now_iso
 
 import hashlib
 import json
@@ -168,7 +169,7 @@ def build_timeline(nodes: list[dict], steps: list[dict], devices=None, *, now: d
 
 
 def build_eta_snapshot(timeline: dict, updated_at: str | None = None) -> dict:
-    updated_at = updated_at or datetime.utcnow().isoformat() + "Z"
+    updated_at = updated_at or utc_now_iso()
     steps = timeline.get("steps", [])
     total = float(timeline.get("estimatedTotalSeconds") or 0)
     confidences = [float(step.get("etaConfidence") or 0) for step in steps]
@@ -208,7 +209,7 @@ def learn_successful_duration(node_type: str, params: dict, actual_seconds: floa
     clean_params = canonical_params(params_for_eta(node_type, params))
     digest = params_hash(clean_params)
     params_json = json.dumps(clean_params, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-    now = datetime.utcnow().isoformat() + "Z"
+    now = utc_now_iso()
     with _duration_lock:
         row = db.conn.execute(
             """

@@ -1,6 +1,6 @@
 import { registerWorkspaceParticipant } from '../tutorialEnvironment';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { WORKFLOW_MEASUREMENT, WORKFLOW_NODES_RESET } from '../eventContracts';
+import { WORKFLOW_MEASUREMENT, WORKFLOW_NODES_RESET } from '@zahnerflow/types';
 import type { EnrichedStreamData, RawStreamData } from '@zahnerflow/types';
 import { runtimeSocket } from '../runtimeClient';
 import { compareIterationKeys, iterationPathKey } from '../utils/iterationPath';

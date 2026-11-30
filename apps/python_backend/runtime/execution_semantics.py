@@ -6,7 +6,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Iterable, Literal
 
-from shared.contracts.workflow import EXECUTION_PHASE_VALUES
+from shared.contracts.workflow import EXECUTION_PHASE_SPECS, EXECUTION_PHASE_VALUES
 
 
 @dataclass(frozen=True)
@@ -35,13 +35,8 @@ def define_execution_phase(name: str, group: str, allowed_commands: frozenset[st
 
 
 EXECUTION_PHASES = {
-    "idle": define_execution_phase("idle", "idle", frozenset({"start"})),
-    "running": define_execution_phase("running", "active", frozenset({"pause", "cancel"})),
-    "paused": define_execution_phase("paused", "active", frozenset({"resume", "cancel"})),
-    "cancelling": define_execution_phase("cancelling", "active", frozenset()),
-    "completed": define_execution_phase("completed", "terminal", frozenset({"reset"})),
-    "failed": define_execution_phase("failed", "terminal", frozenset({"reset"})),
-    "cancelled": define_execution_phase("cancelled", "terminal", frozenset({"reset"})),
+    name: define_execution_phase(name, spec["group"], frozenset(spec["allowedCommands"]))
+    for name, spec in EXECUTION_PHASE_SPECS.items()
 }
 
 if set(EXECUTION_PHASES) != set(EXECUTION_PHASE_VALUES):

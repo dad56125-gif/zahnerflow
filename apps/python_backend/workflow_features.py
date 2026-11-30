@@ -6,10 +6,10 @@ import json
 import math
 import re
 from collections import Counter
-from datetime import datetime
 from typing import Any
 
 from database import db
+from time_utils import utc_now_iso
 from workflow_identity import normalize_nodes_for_identity
 
 
@@ -26,11 +26,11 @@ LOOP_NODE_TYPES = {"loop_start", "loop_end"}
 
 PARAM_ALIASES = {
     "temperature": ("targetTemperature", "temperature", "target_temperature", "targetTemp"),
-    "duration": ("duration", "measurementDuration", "holdTime", "stabilizationTime", "delay"),
-    "frequency_low": ("eisLowerFrequency", "lowerFrequency", "minFrequency"),
-    "frequency_high": ("eisUpperFrequency", "upperFrequency", "maxFrequency", "eisStartFrequency"),
+    "duration": ("duration", "measurementDuration", "measurement_duration", "holdTime", "hold_time", "stabilizationTime", "delay"),
+    "frequency_low": ("eisLowerFrequency", "eis_lower_frequency", "lowerFrequency", "minFrequency"),
+    "frequency_high": ("eisUpperFrequency", "eis_upper_frequency", "upperFrequency", "maxFrequency", "eisStartFrequency", "eis_start_frequency"),
     "amplitude": ("eis_amplitude", "eisAmplitude", "amplitude"),
-    "gas_flow": ("flowRate", "flow", "sccm", "targetFlow", "setpoint"),
+    "gas_flow": ("targetFlowRate", "flowRate", "flow", "sccm", "targetFlow", "setpoint"),
     "loop_count": ("loopCount",),
 }
 
@@ -367,4 +367,4 @@ def _trim_all_edges(top_n: int) -> None:
 
 
 def _now_iso() -> str:
-    return datetime.utcnow().isoformat() + "Z"
+    return utc_now_iso()

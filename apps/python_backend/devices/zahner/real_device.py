@@ -84,22 +84,7 @@ class ZahnerDevice:
             and "output_file" in result
             and os.path.exists(result["output_file"])
         ):
-            stats = _calculate_stats(result["output_file"])
+            stats = logic.calculate_stats(result["output_file"])
             if stats:
                 result["statistics"] = stats
         return result
-
-def _calculate_stats(file_path: str) -> dict:
-    vals = []
-    try:
-        with open(file_path, "r", encoding="utf-8") as f:
-            reader = csv.DictReader(f)
-            for row in reader:
-                val = row.get("current") or row.get("potential")
-                if val:
-                    vals.append(float(val))
-        if not vals:
-            return {}
-        return {"avg": statistics.mean(vals), "min": min(vals), "max": max(vals), "count": len(vals)}
-    except Exception:
-        return {}

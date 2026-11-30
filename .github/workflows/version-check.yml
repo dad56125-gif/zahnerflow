@@ -19,3 +19,7 @@ jobs:
           node-version: 20
       - run: pnpm version:check
       - run: pnpm release:check
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter zahnerflow-flowgram type-check
+      - run: pnpm --filter zahnerflow-desktop type-check
+      - run: pnpm --filter zahnerflow-flowgram lint

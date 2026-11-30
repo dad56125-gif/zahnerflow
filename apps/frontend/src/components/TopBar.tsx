@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useDeveloperMode } from '../modules/simulator/useDeveloperMode';
 import { UserSelector } from './user/UserSelector';
-import { useUser } from './shared/userContextState';
+import { useUser } from '../state/userContextState';
 import { Dropdown } from './shared/Dropdown';
 import { CjkText, SpacedCjkText } from './common/SpacedCjkText';
 import { useRafWindowEvent } from '../hooks/useRafWindowEvent';

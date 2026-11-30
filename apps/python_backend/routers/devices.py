@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import json
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 
 from device_data_service import furnace_data, mfc_data
 from devices.furnace.limits import FURNACE_PROGRAM_SEGMENT_COUNT
@@ -20,23 +20,23 @@ def _real_serial_ports(list_ports_func) -> list[str]:
 
 
 @router.get("/api/devices/furnace/samples")
-def get_furnace_samples(from_ts: str = None, to: str = None, limit: int = None, downsample: int = None):
-    return furnace_data.query_samples(from_ts=from_ts, to_ts=to, limit=limit, downsample=downsample)
+def get_furnace_samples(from_time: str = Query(None, alias="from"), from_ts: str = None, to: str = None, limit: int = None, downsample: int = None):
+    return furnace_data.query_samples(from_ts=from_time if from_time is not None else from_ts, to_ts=to, limit=limit, downsample=downsample)
 
 
 @router.get("/api/devices/furnace/activity-summary")
-def get_furnace_activity_summary(from_ts: str = None, to: str = None, slot_hours: int = 4):
-    return furnace_data.query_activity_summary(from_ts=from_ts, to_ts=to, slot_hours=slot_hours)
+def get_furnace_activity_summary(from_time: str = Query(None, alias="from"), from_ts: str = None, to: str = None, slot_hours: int = 4):
+    return furnace_data.query_activity_summary(from_ts=from_time if from_time is not None else from_ts, to_ts=to, slot_hours=slot_hours)
 
 
 @router.get("/api/devices/furnace/logs/temperature")
-def get_furnace_temperature_logs(from_ts: str = None, to: str = None, limit: int = None, downsample: int = None):
-    return furnace_data.query_samples(from_ts=from_ts, to_ts=to, limit=limit, downsample=downsample)
+def get_furnace_temperature_logs(from_time: str = Query(None, alias="from"), from_ts: str = None, to: str = None, limit: int = None, downsample: int = None):
+    return furnace_data.query_samples(from_ts=from_time if from_time is not None else from_ts, to_ts=to, limit=limit, downsample=downsample)
 
 
 @router.get("/api/devices/mfc/logs/flow")
-def get_mfc_flow_logs(address: int = None, from_ts: str = None, to: str = None, limit: int = None, downsample: int = None):
-    return mfc_data.query_flow_history(device_address=address, from_ts=from_ts, to_ts=to, limit=limit, downsample=downsample)
+def get_mfc_flow_logs(address: int = None, from_time: str = Query(None, alias="from"), from_ts: str = None, to: str = None, limit: int = None, downsample: int = None):
+    return mfc_data.query_flow_history(device_address=address, from_ts=from_time if from_time is not None else from_ts, to_ts=to, limit=limit, downsample=downsample)
 
 
 @router.api_route("/api/devices/{device}/{path:path}", methods=["GET", "POST", "PUT", "DELETE", "PATCH"])

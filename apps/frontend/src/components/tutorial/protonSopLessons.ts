@@ -1,7 +1,7 @@
 import { tutorialOutlines } from "./tutorialOutlines";
 import type { NodeType, WorkflowNode } from '@zahnerflow/types';
 import { NODE_CONFIGS } from '../../types/NodeConfiguration';
-import type { TutorialLesson, TutorialStep } from './tutorialLessons';
+import type { TutorialLesson, TutorialStep } from './tutorialTypes';
 
 // Source: 质子导体电化学测试 SOP, LAB-ELEC-001 V1.0. See doc/tutorial-proton-sop.md.
 const group = '质子导体 SOP · 综合实操';

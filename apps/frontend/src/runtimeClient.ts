@@ -2,7 +2,7 @@ import { onTutorialTransportChange, tutorialTransport } from './tutorialEnvironm
 import { io, Socket } from 'socket.io-client';
 import { getWsUrl } from './config/env.config';
 import { getDesktopRuntimeBaseUrl } from './desktopBridge';
-import { DEVICE_STATUS_UPDATE, RUNTIME_CONNECTED, WORKFLOW_SNAPSHOT } from './eventContracts';
+import { DEVICE_STATUS_UPDATE, RUNTIME_CONNECTED, WORKFLOW_SNAPSHOT } from '@zahnerflow/types';
 import type {
   RuntimeDeviceStatusEnvelope,
   UserListResponse, UserSettingsResponse, CreateUserResponse, ExecutionReport,

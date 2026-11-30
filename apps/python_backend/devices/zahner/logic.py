@@ -82,6 +82,13 @@ _COMMON_PARAMETER_DEFAULTS = {
     "sampling_interval": 1.0,
 }
 
+DEFAULT_SAFETY_LIMITS = {
+    "min_current": -1.0,
+    "max_current": 1.0,
+    "min_voltage": -4.0,
+    "max_voltage": 4.0,
+}
+
 _MEASUREMENT_PARAMETER_DEFAULTS = {
     "chronoamperometry": {
         "polarization_voltage": 1.0,
@@ -539,7 +546,26 @@ def build_filename(measurement_type: str, params: dict) -> str:
     else:
         return f"{base_name}_{timestamp}"
 
-def _prepare_output_path(params: dict, measurement_type: str) -> str:
+def calculate_stats(file_path: str) -> dict:
+    """统计普通测量 CSV 的均值、最小/最大值与点数。"""
+    import statistics
+
+    vals = []
+    try:
+        with open(file_path, "r", encoding="utf-8") as f:
+            reader = csv.DictReader(f)
+            for row in reader:
+                val = row.get("current") or row.get("potential")
+                if val:
+                    vals.append(float(val))
+        if not vals:
+            return {}
+        return {"avg": statistics.mean(vals), "min": min(vals), "max": max(vals), "count": len(vals)}
+    except Exception:
+        return {}
+
+
+def prepare_output_path(params: dict, measurement_type: str) -> str:
     """
     准备输出文件路径 (含智能文件名)
     """
@@ -558,7 +584,7 @@ def measure_ocp(device: ThalesRemoteScriptWrapper, params: dict, callback: Optio
     duration = float(params.get("measurement_duration", 60.0))
     interval = float(params.get("sampling_interval", 1.0))
     
-    output_file = _prepare_output_path(params, "ocp_measurement")
+    output_file = prepare_output_path(params, "ocp_measurement")
     
     print(f"[Logic] Starting OCP: {duration}s, interval: {interval}s")
     
@@ -619,7 +645,7 @@ def measure_chrono(device: ThalesRemoteScriptWrapper, params: dict, mode: str, c
     is_potentiostatic = (mode == 'potentiostatic')
     measurement_type = "chronoamperometry" if is_potentiostatic else "chronopotentiometry"
     sink = params.pop("_advanced_sink", None)
-    output_file = sink.path if sink is not None else _prepare_output_path(params, measurement_type)
+    output_file = sink.path if sink is not None else prepare_output_path(params, measurement_type)
     advanced_step_index = int(params.get("stepIndex") or 0)
     advanced_cycle_index = params.get("cycleIndex")
     if sink is not None:
@@ -627,10 +653,10 @@ def measure_chrono(device: ThalesRemoteScriptWrapper, params: dict, mode: str, c
         sink.reset_step(advanced_step_index, advanced_cycle_index)
     
     # 安全限制
-    min_safe_i = float(params.get("min_current", -2.0))
-    max_safe_i = float(params.get("max_current", 2.0))
-    min_safe_v = float(params.get("min_voltage", -5.0))
-    max_safe_v = float(params.get("max_voltage", 5.0))
+    min_safe_i = float(params.get("min_current", DEFAULT_SAFETY_LIMITS["min_current"]))
+    max_safe_i = float(params.get("max_current", DEFAULT_SAFETY_LIMITS["max_current"]))
+    min_safe_v = float(params.get("min_voltage", DEFAULT_SAFETY_LIMITS["min_voltage"]))
+    max_safe_v = float(params.get("max_voltage", DEFAULT_SAFETY_LIMITS["max_voltage"]))
     
     # 设置设备模式
     if is_potentiostatic:
@@ -770,7 +796,7 @@ def measure_ramp(device: ThalesRemoteScriptWrapper, params: dict, mode: str, cal
     
     is_potentiostatic = (mode == 'potentiostatic')
     measurement_type = "voltage_ramp" if is_potentiostatic else "current_ramp"
-    output_file = _prepare_output_path(params, measurement_type)
+    output_file = prepare_output_path(params, measurement_type)
     
     # 提取起始和结束值
     if is_potentiostatic:
@@ -801,10 +827,10 @@ def measure_ramp(device: ThalesRemoteScriptWrapper, params: dict, mode: str, cal
         print(f"[Logic] Current Ramp: {start_val}A -> {end_val}A over {duration}s")
 
     # 安全限制
-    min_safe_i = float(params.get("min_current", -2.0))
-    max_safe_i = float(params.get("max_current", 2.0))
-    min_safe_v = float(params.get("min_voltage", -5.0))
-    max_safe_v = float(params.get("max_voltage", 5.0))
+    min_safe_i = float(params.get("min_current", DEFAULT_SAFETY_LIMITS["min_current"]))
+    max_safe_i = float(params.get("max_current", DEFAULT_SAFETY_LIMITS["max_current"]))
+    min_safe_v = float(params.get("min_voltage", DEFAULT_SAFETY_LIMITS["min_voltage"]))
+    max_safe_v = float(params.get("max_voltage", DEFAULT_SAFETY_LIMITS["max_voltage"]))
 
     # 开启设备
     device.enablePotentiostat()

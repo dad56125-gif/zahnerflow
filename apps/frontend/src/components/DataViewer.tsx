@@ -5,7 +5,6 @@ import { useMeasurementStream } from '../hooks/useMeasurementStream';
 import { useEisData, EisDataPoint } from '../hooks/useEisData';
 import type { RawStreamData } from '@zahnerflow/types';
 import { DataTable, TableColumn } from './shared/DataTable';
-import { UiIconSvg } from './shared/UiIconSvg';
 import { getNodeChartKind } from '../types/NodeConfiguration';
 
 interface DataViewerProps {
@@ -13,53 +12,20 @@ interface DataViewerProps {
   selectedNode: DataViewerNode | null;
 }
 
-interface BatteryHealth {
-  status: string;
-  avgVoltage: number;
-  deviation: number;
-  issues: string[];
-}
-
 interface DataViewerNode {
   id: string;
   type: string;
   name?: string;
   status?: string;
-  config?: {
-    check_battery_health?: boolean;
-    battery_health?: unknown;
-  };
+  config?: Record<string, unknown>;
   data?: {
     results?: unknown;
-    battery_health?: unknown;
     updatedAt?: string;
   };
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> => (
-  Boolean(value) && typeof value === 'object' && !Array.isArray(value)
-);
-
-const toBatteryHealth = (value: unknown): BatteryHealth | null => {
-  if (!isRecord(value)) return null;
-  const avgVoltage = Number(value.avgVoltage);
-  const deviation = Number(value.deviation);
-  if (typeof value.status !== 'string' || !Number.isFinite(avgVoltage) || !Number.isFinite(deviation)) {
-    return null;
-  }
-  return {
-    status: value.status,
-    avgVoltage,
-    deviation,
-    issues: Array.isArray(value.issues)
-      ? value.issues.filter((issue): issue is string => typeof issue === 'string')
-      : [],
-  };
-};
-
 export const DataViewer: React.FC<DataViewerProps> = ({ isVisible = true, selectedNode }) => {
   const [tableData, setTableData] = useState<RawStreamData[]>([]);
-  const [viewMode, setViewMode] = useState<'table' | 'health'>('table');
 
   const { nodes } = useCanvasStore();
   const systemState = useExecutionSnapshot();
@@ -167,81 +133,6 @@ export const DataViewer: React.FC<DataViewerProps> = ({ isVisible = true, select
     </div>
   );
 
-  // 渲染电池健康状态
-  const renderHealthStatus = () => {
-    const resultHealth = isRecord(selectedNode?.data?.results)
-      ? selectedNode.data.results.battery_health
-      : undefined;
-    const healthData = toBatteryHealth(
-      resultHealth || selectedNode?.config?.battery_health || selectedNode?.data?.battery_health,
-    );
-
-    if (!healthData) {
-      return (
-        <div className="data-viewer__placeholder">
-          <div className="data-viewer__placeholder-icon data-viewer__placeholder-icon--sm">
-            <UiIconSvg name="battery" />
-          </div>
-          <div>暂无健康分析数据</div>
-          <div className="data-viewer__placeholder-subtext">测量完成后将显示电池健康状况</div>
-        </div>
-      );
-    }
-
-    return (
-      <div className="health-status-container glass-inset" style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
-        <div className={`health-badge ${healthData.status}`} style={{
-          padding: '12px 24px',
-          borderRadius: '12px',
-          backgroundColor: healthData.status === 'healthy' ? 'rgba(var(--color-success-rgb), 0.2)' : 'rgba(var(--color-warning-rgb), 0.2)',
-          border: `1px solid ${healthData.status === 'healthy' ? 'var(--color-success)' : 'var(--color-warning)'}`,
-          display: 'flex',
-          alignItems: 'center',
-          gap: '12px',
-          fontSize: '1.2rem',
-          fontWeight: 'bold'
-        }}>
-          <span className="health-icon">
-            <UiIconSvg name={healthData.status === 'healthy' ? 'check' : 'warning'} />
-          </span>
-          <span className="health-text" style={{ color: healthData.status === 'healthy' ? 'var(--color-success)' : 'var(--color-warning)' }}>
-            {healthData.status === 'healthy' ? '电池状况良好' : '电池异常 (需关注)'}
-          </span>
-        </div>
-
-        <div className="health-metrics-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '15px' }}>
-          <div className="health-metric-card glass" style={{ padding: '15px', borderRadius: '10px', backgroundColor: 'var(--glass-bg)' }}>
-            <div className="metric-label" style={{ fontSize: '0.8rem', opacity: 0.6 }}>平均电压</div>
-            <div className="metric-value" style={{ fontSize: '1.4rem', fontWeight: 600 }}>{healthData.avgVoltage.toFixed(4)} V</div>
-          </div>
-          <div className="health-metric-card glass" style={{ padding: '15px', borderRadius: '10px', backgroundColor: 'var(--glass-bg)' }}>
-            <div className="metric-label" style={{ fontSize: '0.8rem', opacity: 0.6 }}>电压偏差</div>
-            <div className="metric-value" style={{ fontSize: '1.4rem', fontWeight: 600 }}>{healthData.deviation.toFixed(2)}%</div>
-          </div>
-        </div>
-
-        {healthData.issues && healthData.issues.length > 0 && (
-          <div className="health-issues-section" style={{ marginTop: '10px' }}>
-            <div className="issues-title" style={{ fontWeight: 'bold', marginBottom: '10px', color: 'var(--color-warning)' }}>发现的问题:</div>
-            <ul className="issues-list" style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              {healthData.issues.map((issue: string, idx: number) => (
-                <li key={idx} className="issue-item" style={{
-                  padding: '8px 12px',
-                  backgroundColor: 'var(--glass-bg)',
-                  borderRadius: '6px',
-                  fontSize: '0.9rem',
-                  borderLeft: '3px solid var(--color-warning)'
-                }}>
-                  {issue}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-      </div>
-    );
-  };
-
   if (!isVisible && !selectedNode) return null;
 
   // 如果不是测量节点，显示占位提示
@@ -255,8 +146,6 @@ export const DataViewer: React.FC<DataViewerProps> = ({ isVisible = true, select
     );
   }
 
-  const isHealthMode = selectedNode?.config?.check_battery_health;
-
   return (
     <div
       className="data-viewer"
@@ -269,27 +158,9 @@ export const DataViewer: React.FC<DataViewerProps> = ({ isVisible = true, select
         overflow: 'hidden'
       }}
     >
-      {/* 数据栏 Tab 切换 (仅在健康检测模式下显示) */}
-      {isHealthMode && (
-        <div className="data-viewer__tabs">
-          <button
-            className={`btn btn--sm glass ${viewMode === 'table' ? 'btn--primary' : 'btn--secondary'}`}
-            onClick={() => setViewMode('table')}
-          >
-            数据表格
-          </button>
-          <button
-            className={`btn btn--sm glass ${viewMode === 'health' ? 'btn--primary' : 'btn--secondary'}`}
-            onClick={() => setViewMode('health')}
-          >
-            健康状态
-          </button>
-        </div>
-      )}
-
       {/* 内容区域 - 根据节点类型显示不同的表格 */}
       <div className="data-content-area" style={{ flex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-        {viewMode === 'health' && isHealthMode ? renderHealthStatus() : (isEisNode ? renderEisTable() : renderIvtTable())}
+        {isEisNode ? renderEisTable() : renderIvtTable()}
       </div>
     </div>
   );

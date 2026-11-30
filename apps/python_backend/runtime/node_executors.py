@@ -290,7 +290,7 @@ class NodeExecutor:
         *,
         interruptible: bool = True,
     ) -> MeasurementOutcome:
-        from experiment_worker import build_output_path
+        from runtime.output_paths import build_output_path
 
         timestamp = time.strftime("%y%m%d_%H%M%S")
         path_config = self.context.path_config if isinstance(self.context.path_config, dict) else {}

@@ -1,4 +1,5 @@
 """Workflows routes backed by fingerprint-based definitions."""
+from time_utils import utc_now_iso
 import json
 import threading
 from datetime import datetime
@@ -6,102 +7,48 @@ from datetime import datetime
 from fastapi import APIRouter, HTTPException
 
 from database import db
-from workflow_identity import workflow_fingerprint
 import workflow_features
+from workflow_repository import (
+    resolve_or_create_workflow,
+    workflow_from_row as _workflow_from_row,
+    workflow_row_by_id as _workflow_row_by_id,
+)
 
 router = APIRouter(prefix="/api/workflows", tags=["workflows"])
 _workflow_map_lock = threading.Lock()
 
 
-def _workflow_from_row(row):
-    wf = json.loads(row["json_data"])
-    if row["fingerprint"]:
-        wf["fingerprint"] = row["fingerprint"]
-    if row["based_on_workflow_id"]:
-        wf["basedOnWorkflowId"] = row["based_on_workflow_id"]
-    return wf
-
-
-def _workflow_row_by_id(workflow_id: str):
-    return db.conn.execute(
-        "SELECT id, json_data, fingerprint, based_on_workflow_id, feature_json FROM workflows WHERE id = ?",
-        (workflow_id,),
-    ).fetchone()
-
-
-def _workflow_row_by_fingerprint(fingerprint: str):
-    return db.conn.execute(
+def _query_workflow_execution_stats(wf_id: str) -> dict:
+    stats_row = db.conn.execute(
         """
-        SELECT id, json_data, fingerprint, based_on_workflow_id, feature_json
-        FROM workflows
-        WHERE fingerprint = ?
-        ORDER BY created_at ASC
-        LIMIT 1
+        SELECT
+            COUNT(*) as total,
+            SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as success_count,
+            SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) as failed_count,
+            SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END) as cancelled_count
+        FROM executions WHERE workflow_id = ?
         """,
-        (fingerprint,),
+        (wf_id,),
     ).fetchone()
-
-
-def _process_nodes(nodes: list[dict]) -> list[dict]:
-    processed_nodes = []
-    for node in nodes:
-        n_id = node.get("id")
-        if not n_id or str(n_id).startswith("temp_"):
-            node_counter = db.get_next_counter("node")
-            n_id = f"n_{str(node_counter).rjust(8, '0')}"
-        processed_nodes.append({**node, "id": n_id})
-    return processed_nodes
-
-
-def _validate_workflow_definition(data: dict):
-    errors = []
-    if not data.get('name', '').strip():
-        errors.append("Workflow name is required")
-    nodes = data.get('nodes')
-    if not isinstance(nodes, list) or not nodes:
-        errors.append("Workflow must have at least one node")
-    if errors:
-        raise HTTPException(status_code=400, detail=f"Workflow validation failed: {', '.join(errors)}")
-
-
-def resolve_or_create_workflow(data: dict, based_on_workflow_id: str | None = None) -> dict:
-    _validate_workflow_definition(data)
-    fingerprint = workflow_fingerprint(data["nodes"])
-    existing = _workflow_row_by_fingerprint(fingerprint)
-    if existing:
-        workflow = _workflow_from_row(existing)
-        workflow_features.db = db
-        workflow_features.ensure_workflow_feature(workflow["id"], workflow)
-        db.conn.commit()
-        return workflow
-
-    next_counter = db.get_next_counter("workflow")
-    wf_id = f"wf_{str(next_counter).rjust(6, '0')}"
-    processed_nodes = _process_nodes(data["nodes"])
-
-    now = datetime.utcnow().isoformat() + 'Z'
-    wf = {
-        **data,
-        "id": wf_id,
-        "nodes": processed_nodes,
-        "fingerprint": fingerprint,
-        "createdAt": now,
-        "updatedAt": now,
+    latest_exec = db.conn.execute(
+        "SELECT id, status, start_time, end_time, duration FROM executions WHERE workflow_id = ? ORDER BY start_time DESC LIMIT 1",
+        (wf_id,),
+    ).fetchone()
+    failed_count = _count_value(stats_row, "failed_count")
+    return {
+        "executionCount": _count_value(stats_row, "total"),
+        "successCount": _count_value(stats_row, "success_count"),
+        "failedCount": failed_count,
+        "cancelledCount": _count_value(stats_row, "cancelled_count"),
+        "hasFailedRecords": failed_count > 0,
+        "latestExecution": {
+            "id": latest_exec["id"],
+            "status": latest_exec["status"],
+            "startedAt": latest_exec["start_time"],
+            "endedAt": latest_exec["end_time"],
+            "durationMs": latest_exec["duration"] or 0,
+        } if latest_exec else None,
     }
-    if based_on_workflow_id:
-        wf["basedOnWorkflowId"] = based_on_workflow_id
-    workflow_features.db = db
-    feature = workflow_features.build_workflow_feature(wf)
-    db.conn.execute(
-        """
-        INSERT INTO workflows (id, json_data, fingerprint, based_on_workflow_id, feature_json, feature_version, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-        (wf_id, json.dumps(wf), fingerprint, based_on_workflow_id, json.dumps(feature, ensure_ascii=False), workflow_features.FEATURE_VERSION, now, now),
-    )
-    db.conn.commit()
-    workflow_features.refresh_workflow_similarity_edges(wf_id)
-    return wf
 
 
 def _short_workflow_id(workflow_id: str) -> str:
@@ -132,52 +79,15 @@ def get_workflow_summaries():
         wf = _workflow_from_row(row)
         wf_id = wf["id"]
         nodes = wf.get("nodes") or []
-        node_count = len(nodes)
-        loop_count = len([n for n in nodes if n.get("type") == "loop_start"])
-
-        # 执行统计
-        stats_row = db.conn.execute(
-            """
-            SELECT
-                COUNT(*) as total,
-                SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as success_count,
-                SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) as failed_count,
-                SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END) as cancelled_count
-            FROM executions WHERE workflow_id = ?
-            """,
-            (wf_id,),
-        ).fetchone()
-        exec_total = _count_value(stats_row, "total")
-        success_count = _count_value(stats_row, "success_count")
-        failed_count = _count_value(stats_row, "failed_count")
-        cancelled_count = _count_value(stats_row, "cancelled_count")
-
-        # 最近一次执行
-        latest_exec = db.conn.execute(
-            "SELECT id, status, start_time, end_time, duration FROM executions WHERE workflow_id = ? ORDER BY start_time DESC LIMIT 1",
-            (wf_id,),
-        ).fetchone()
-
         summaries.append({
             "id": wf_id,
             "shortId": _short_workflow_id(wf_id),
             "name": wf.get("name", ""),
-            "nodeCount": node_count,
-            "loopCount": loop_count,
+            "nodeCount": len(nodes),
+            "loopCount": len([n for n in nodes if n.get("type") == "loop_start"]),
             "isFavorite": wf.get("isFavorite", False),
             "basedOnWorkflowId": wf.get("basedOnWorkflowId"),
-            "executionCount": exec_total,
-            "successCount": success_count,
-            "failedCount": failed_count,
-            "cancelledCount": cancelled_count,
-            "hasFailedRecords": failed_count > 0,
-            "latestExecution": {
-                "id": latest_exec["id"],
-                "status": latest_exec["status"],
-                "startedAt": latest_exec["start_time"],
-                "endedAt": latest_exec["end_time"],
-                "durationMs": latest_exec["duration"] or 0,
-            } if latest_exec else None,
+            **_query_workflow_execution_stats(wf_id),
             "createdAt": wf.get("createdAt", ""),
             "updatedAt": wf.get("updatedAt", ""),
         })
@@ -294,7 +204,6 @@ def get_workflow_map(limit: int = 200, min_score: float = 0.5, edge_limit_per_no
 
 def _build_workflow_map(limit: int = 200, min_score: float = 0.5, edge_limit_per_node: int = 8):
     """返回实验地图数据：workflow 节点和相似关系边。"""
-    workflow_features.db = db
     rows = db.conn.execute(
         """
         SELECT id, json_data, fingerprint, based_on_workflow_id, feature_json
@@ -317,22 +226,8 @@ def _build_workflow_map(limit: int = 200, min_score: float = 0.5, edge_limit_per
     for row in rows:
         wf = _workflow_from_row(row)
         feature = workflow_features.ensure_workflow_feature(wf["id"], wf)
-        stats_row = db.conn.execute(
-            """
-            SELECT
-                COUNT(*) as total,
-                SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as success_count,
-                SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) as failed_count,
-                SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END) as cancelled_count
-            FROM executions WHERE workflow_id = ?
-            """,
-            (wf["id"],),
-        ).fetchone()
-        latest_exec = db.conn.execute(
-            "SELECT id, status, start_time, end_time, duration FROM executions WHERE workflow_id = ? ORDER BY start_time DESC LIMIT 1",
-            (wf["id"],),
-        ).fetchone()
         capabilities = feature.get("capabilities") or {}
+        stats = _query_workflow_execution_stats(wf["id"])
         nodes.append({
             "id": wf["id"],
             "shortId": _short_workflow_id(wf["id"]),
@@ -341,17 +236,11 @@ def _build_workflow_map(limit: int = 200, min_score: float = 0.5, edge_limit_per
             "loopCount": len([n for n in (wf.get("nodes") or []) if n.get("type") == "loop_start"]),
             "isFavorite": wf.get("isFavorite", False),
             "basedOnWorkflowId": wf.get("basedOnWorkflowId"),
-            "executionCount": _count_value(stats_row, "total"),
-            "successCount": _count_value(stats_row, "success_count"),
-            "failedCount": _count_value(stats_row, "failed_count"),
-            "cancelledCount": _count_value(stats_row, "cancelled_count"),
-            "latestExecution": {
-                "id": latest_exec["id"],
-                "status": latest_exec["status"],
-                "startedAt": latest_exec["start_time"],
-                "endedAt": latest_exec["end_time"],
-                "durationMs": latest_exec["duration"] or 0,
-            } if latest_exec else None,
+            "executionCount": stats["executionCount"],
+            "successCount": stats["successCount"],
+            "failedCount": stats["failedCount"],
+            "cancelledCount": stats["cancelledCount"],
+            "latestExecution": stats["latestExecution"],
             "capabilities": capabilities,
             "createdAt": wf.get("createdAt", ""),
             "updatedAt": wf.get("updatedAt", ""),
@@ -415,10 +304,9 @@ def update_workflow_name(id: str, body: dict):
 
     wf = _workflow_from_row(row)
     wf["name"] = name
-    now = datetime.utcnow().isoformat() + 'Z'
+    now = utc_now_iso()
     wf["updatedAt"] = now
 
-    workflow_features.db = db
     feature = workflow_features.build_workflow_feature(wf)
     db.conn.execute(
         """
@@ -440,7 +328,7 @@ def toggle_favorite(id: str):
         raise HTTPException(status_code=404, detail="Workflow not found")
     wf = _workflow_from_row(row)
     wf["isFavorite"] = not wf.get("isFavorite", False)
-    now = datetime.utcnow().isoformat() + 'Z'
+    now = utc_now_iso()
     wf["updatedAt"] = now
     db.conn.execute("UPDATE workflows SET json_data = ?, updated_at = ? WHERE id = ?", (json.dumps(wf), now, id))
     db.conn.commit()

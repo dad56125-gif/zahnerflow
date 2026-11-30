@@ -7,7 +7,7 @@ import type { WorkflowNode, NodeType } from '@zahnerflow/types';
 import { useCanvasStore } from '../../state/canvasStore'; // 修正 store 路径
 import type { MfcState } from '../../modules/mfc/useMfc';
 import { DataViewer } from '../DataViewer';
-import { useUser } from '../shared/userContextState';
+import { useUser } from '../../state/userContextState';
 import { selectCanvasEditable, useExecutionStore, useExecutionSnapshot } from '../../state/executionStateBridge';
 import { describeExecution } from '../../state/executionStateModel';
 import { nodeTimeView, type WorkflowTimeState } from '../../state/workflowTimeModel';
@@ -164,11 +164,6 @@ export const RightPanel = React.forwardRef<HTMLDivElement, RightPanelProps>(
     const workflowBlockId = node?.type === 'workflow_block'
       ? String(node.config?.workflowId || '').trim()
       : '';
-    const selectedNodeIdForEffects = node?.id ?? null;
-    const selectedNodeType = node?.type ?? null;
-    const batteryHealthEnabled = Boolean(node?.config?.check_battery_health);
-    const measurementDuration = node?.config?.measurementDuration;
-    const samplingInterval = node?.config?.samplingInterval;
     const { currentUser } = useUser();
 
     // 2. 获取实时系统状态
@@ -259,25 +254,6 @@ export const RightPanel = React.forwardRef<HTMLDivElement, RightPanelProps>(
         cancelled = true;
       };
     }, [updateNodeConfig, workflowBlockId, workflowBlockNodeId]);
-
-    // ✅ [OCV健康检测] 强制同步参数 (防止状态更新延迟或旧数据残留)
-    useEffect(() => {
-      if (selectedNodeIdForEffects && selectedNodeType === 'ocp_measurement' && batteryHealthEnabled) {
-        if (measurementDuration !== 30 || samplingInterval !== 1) {
-          updateNodeConfig(selectedNodeIdForEffects, {
-            measurementDuration: 30,
-            samplingInterval: 1
-          });
-        }
-      }
-    }, [
-      batteryHealthEnabled,
-      measurementDuration,
-      samplingInterval,
-      selectedNodeIdForEffects,
-      selectedNodeType,
-      updateNodeConfig,
-    ]);
 
     // Dropdown 状态管理
     const [dropdownState, setDropdownState] = useState<ParameterDropdownState>({
@@ -494,13 +470,6 @@ export const RightPanel = React.forwardRef<HTMLDivElement, RightPanelProps>(
           gasType: gasType,
           maxFlowSccm: device?.maxFlowSccm ?? 0
         });
-      } else if (key === 'check_battery_health' && node.type === 'ocp_measurement') {
-        // ✅ OCV 模式切换逻辑：开启时固定参数，关闭时恢复默认
-        const isHealth = value === true || value === 'true';
-        let nextConfig = syncAliasAndCanonical(currentConfig, 'check_battery_health', isHealth);
-        nextConfig = syncAliasAndCanonical(nextConfig, 'measurementDuration', isHealth ? 30 : 60);
-        nextConfig = syncAliasAndCanonical(nextConfig, 'samplingInterval', 1);
-        updateNodeConfig(node.id, nextConfig);
       } else if (
         (node.type === 'eis_potentiostatic' || node.type === 'eis_galvanostatic') &&
         key === 'eisScanDirection'
@@ -667,7 +636,12 @@ export const RightPanel = React.forwardRef<HTMLDivElement, RightPanelProps>(
       const alternate = Object.entries(MEASUREMENT_PARAMETER_ALIASES).find(([, target]) => target === canonical)?.[0];
       const config = node.config || {};
       const currentValue = canonical in config ? config[canonical] : key in config ? config[key] : alternate ? config[alternate] : undefined;
-      const isDisabled = !canvasEditable || ((node.config || {}).check_battery_health && (key === 'measurementDuration' || key === 'samplingInterval'));
+      const dcBiasDisabled = (
+        (node.type === 'eis_potentiostatic' || node.type === 'eis_galvanostatic') &&
+        (key === 'eisPotential' || key === 'eisCurrent') &&
+        !(config.enable_dc_bias ?? config.enableDcBias ?? (node.type === 'eis_galvanostatic'))
+      );
+      const isDisabled = !canvasEditable || dcBiasDisabled;
 
       const props = {
         paramKey: key,

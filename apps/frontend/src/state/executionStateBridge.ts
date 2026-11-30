@@ -13,11 +13,11 @@ import { runtimeClient, runtimeSocket } from '../runtimeClient';
 import {
   RUNTIME_CONNECTED,
   WORKFLOW_LOOP_START,
-  WORKFLOW_NODE_STATUS,
   WORKFLOW_NODES_RESET,
+  WORKFLOW_NODE_STATUS,
   WORKFLOW_SNAPSHOT,
-} from '../eventContracts';
-import type { FilePathConfig } from '../components/shared/userContextState';
+} from '@zahnerflow/types';
+import type { FilePathConfig } from '@zahnerflow/types';
 import type { NodeParameters } from '../types/NodeConfiguration';
 import {
   describeExecution,

@@ -12,7 +12,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Dict, List, Optional
 
-from devices.mfc.real_device import ErrorCategory, MfcCommLogManager, MfcError, validate_mfc_setpoint
+from devices.mfc.common import ErrorCategory, MfcCommLogManager, MfcError, validate_mfc_setpoint
 
 
 class SimulatedMfcDevice:

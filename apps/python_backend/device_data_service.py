@@ -3,6 +3,7 @@
 统一管理 Furnace 和 MFC 的历史数据、预设等。
 所有 SQLite 操作在主进程完成，设备子进程只负责硬件通信。
 """
+from time_utils import utc_now_iso
 import json
 import time
 from datetime import datetime
@@ -54,7 +55,7 @@ def load_runtime_state(device: str) -> dict | None:
 
 def save_runtime_state(device: str, state: dict) -> None:
     """原子替换设备运行时快照。"""
-    updated_at = str(state.get("updatedAt") or datetime.utcnow().isoformat() + "Z")
+    updated_at = str(state.get("updatedAt") or utc_now_iso())
     db.conn.execute(
         """
         INSERT INTO device_runtime_state (device, state_json, updated_at)
@@ -92,7 +93,7 @@ def record_runtime_event(
             from_status,
             to_status,
             json.dumps(payload or {}, ensure_ascii=False),
-            occurred_at or datetime.utcnow().isoformat() + "Z",
+            occurred_at or utc_now_iso(),
         ),
     )
     db.conn.commit()
@@ -129,7 +130,7 @@ class FurnaceDataService:
 
     def create_preset(self, name: str, segments: list, summary: str = "") -> dict:
         segments = validate_furnace_program_segments(segments)
-        now = datetime.utcnow().isoformat() + 'Z'
+        now = utc_now_iso()
         try:
             db.conn.execute(
                 "INSERT INTO furnace_presets (name, segments_json, summary, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
@@ -144,7 +145,7 @@ class FurnaceDataService:
 
     def update_preset(self, name: str, segments: list) -> dict:
         segments = validate_furnace_program_segments(segments)
-        now = datetime.utcnow().isoformat() + 'Z'
+        now = utc_now_iso()
         cursor = db.conn.execute(
             "UPDATE furnace_presets SET segments_json = ?, updated_at = ? WHERE name = ?",
             (json.dumps(segments), now, name),

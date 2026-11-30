@@ -3,7 +3,7 @@
 import os
 import re
 
-from experiment_worker import normalize_path
+from runtime.output_paths import normalize_path
 from shared.contracts.settings import RunMetadataValidationResult
 
 _LABELS = {

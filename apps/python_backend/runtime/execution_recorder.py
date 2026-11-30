@@ -5,6 +5,7 @@ delegates successful duration learning to execution_eta.
 """
 
 from __future__ import annotations
+from time_utils import utc_now_iso
 
 import json
 from datetime import datetime
@@ -27,7 +28,7 @@ def start_step(
     estimated_seconds: float,
     eta_source: str,
 ) -> None:
-    now = datetime.utcnow().isoformat() + "Z"
+    now = utc_now_iso()
     clean_params = canonical_params(params)
     db.conn.execute(
         """
@@ -81,7 +82,7 @@ def finish_step(
     warnings: list[dict] | None = None,
     artifacts: list[dict] | None = None,
 ) -> dict | None:
-    now = datetime.utcnow().isoformat() + "Z"
+    now = utc_now_iso()
     row = db.conn.execute(
         """
         SELECT node_id, node_type, params, started_at
@@ -213,7 +214,7 @@ def _persist_artifact(
 
 
 def finish_execution(exec_id: str, status: str, duration_ms: int, error: str | None) -> None:
-    now = datetime.utcnow().isoformat() + "Z"
+    now = utc_now_iso()
     db.conn.execute(
         """
         UPDATE executions SET status = ?, end_time = ?, duration = ?, error = ?
@@ -232,7 +233,7 @@ def finish_execution(exec_id: str, status: str, duration_ms: int, error: str | N
 
 def fail_execution(exec_id: str, error: str) -> None:
     """将因运行时关闭而无法继续的执行及其活动步骤收口为失败。"""
-    now = datetime.utcnow().isoformat() + "Z"
+    now = utc_now_iso()
     row = db.conn.execute(
         "SELECT start_time FROM executions WHERE id = ?",
         (exec_id,),

@@ -4,7 +4,13 @@ from __future__ import annotations
 
 import math
 
-from devices.furnace.limits import validate_furnace_temperature
+from devices.furnace.limits import (
+    FURNACE_MAX_TEMPERATURE_C,
+    FURNACE_MIN_TEMPERATURE_C,
+    FURNACE_RATE_MAX_C_PER_MIN,
+    FURNACE_RATE_MIN_C_PER_MIN,
+    validate_furnace_temperature,
+)
 from devices.zahner.logic import MeasurementParameterError, _PARAMETER_ALIASES, normalize_measurement_parameters
 from runtime.execution_semantics import ADVANCED_MEASUREMENT_TYPES, resolve_node_execution_spec
 from shared.contracts.workflow import WorkflowValidationDetails, WorkflowValidationIssue
@@ -115,8 +121,8 @@ def node_parameter_issues(node: dict) -> list[tuple[str, str]]:
         try:
             validate_furnace_temperature(params.get("targetTemperature"), "targetTemperature")
         except (TypeError, ValueError, OverflowError):
-            issues.append(("targetTemperature", "请填写 25–1100℃ 的目标温度"))
-        number("rate", 5, minimum=0.1, maximum=20)
+            issues.append(("targetTemperature", f"请填写 {FURNACE_MIN_TEMPERATURE_C}–{FURNACE_MAX_TEMPERATURE_C}℃ 的目标温度"))
+        number("rate", 5, minimum=FURNACE_RATE_MIN_C_PER_MIN, maximum=FURNACE_RATE_MAX_C_PER_MIN)
         number("tolerance", 0.5, minimum=0)
         number("stabilizationTime", 30, minimum=0)
         for key in ("coolingLinearFloor", "temperatureProgressExtensionSeconds", "temperatureStallTimeoutSeconds", "maxTemperatureWaitSeconds"):

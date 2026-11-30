@@ -4,7 +4,8 @@ import { workspaceGeneration, trackWorkspaceEdit, registerWorkspaceParticipant }
 import { AvatarCropDialog } from './AvatarCropDialog';
 import React, { useState, useEffect, useRef, useLayoutEffect } from 'react';
 import { ModalLayer } from '../shared/OverlayLayer';
-import { useUser } from '../shared/userContextState';
+import { ConfirmDialog } from '../shared/ConfirmDialog';
+import { useUser } from '../../state/userContextState';
 import { runtimeClient } from '../../runtimeClient';
 import { Dropdown } from '../shared/Dropdown';
 import { useDropdownPosition } from '../shared/useDropdownPosition';
@@ -304,15 +305,12 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
     };
 
     // 删除项目
-    const handleDeleteProject = async (projectName: string) => {
+    const [pendingDeleteProject, setPendingDeleteProject] = useState<string | null>(null);
+
+    const confirmDeleteProject = async (projectName: string) => {
         if (!currentUser) return;
         const requestUser = currentUser;
         const generation = workspaceGeneration;
-
-        // 确认删除
-        if (!window.confirm(`确定要删除项目 "${projectName}" 吗？`)) {
-            return;
-        }
 
         try {
             const response = await runtimeClient.files.deleteProject<ApiResponse>(projectName, currentUser);
@@ -328,6 +326,11 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
         } catch (err) {
             console.error('Failed to delete project:', err);
         }
+    };
+
+    const handleDeleteProject = (projectName: string) => {
+        if (!currentUser) return;
+        setPendingDeleteProject(projectName);
     };
 
     // 打开系统文件夹选择器
@@ -801,24 +804,25 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
                                                                 type="button"
                                                                 className="btn btn--sm btn--secondary test-email-btn"
                                                                 onClick={async () => {
+                                                                    const notify = useAppStore.getState().addNotification;
                                                                     if (!settings.notification.email) {
-                                                                        alert('请先填写收件邮箱地址');
+                                                                        notify({ type: 'warning', title: '配置不完整', message: '请先填写收件邮箱地址' });
                                                                         return;
                                                                     }
                                                                     if (!settings.notification.smtpServer || !settings.notification.smtpUser || !settings.notification.smtpPassword) {
-                                                                        alert('请先填写完整的 SMTP 配置');
+                                                                        notify({ type: 'warning', title: '配置不完整', message: '请先填写完整的 SMTP 配置' });
                                                                         return;
                                                                     }
                                                                     try {
                                                                         await runtimeClient.users.saveSettings(currentUser, settings);
                                                                         const response = await runtimeClient.users.testEmail<ApiResponse>(currentUser);
                                                                         if (response?.success) {
-                                                                            alert('测试邮件已发送，请检查收件箱');
+                                                                            notify({ type: 'success', title: '发送成功', message: '测试邮件已发送，请检查收件箱' });
                                                                         } else {
-                                                                            alert(`发送失败: ${response?.message || '未知错误'}`);
+                                                                            notify({ type: 'error', title: '发送失败', message: response?.message || '未知错误' });
                                                                         }
                                                                     } catch (err: unknown) {
-                                                                        alert(`发送失败: ${errorMessage(err, '网络错误')}`);
+                                                                        notify({ type: 'error', title: '发送失败', message: errorMessage(err, '网络错误') });
                                                                     }
                                                                 }}
                                                                 disabled={!settings.notification.email || !settings.notification.smtpUser}
@@ -1022,6 +1026,15 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
                         }
                         setCropImage(null);
                     }} />}
+                    <ConfirmDialog
+                        open={pendingDeleteProject !== null}
+                        title="删除项目"
+                        message={`确定要删除项目 "${pendingDeleteProject ?? ''}" 吗？`}
+                        confirmText="删除"
+                        variant="danger"
+                        onOpenChange={(open) => { if (!open) setPendingDeleteProject(null); }}
+                        onConfirm={() => { if (pendingDeleteProject) void confirmDeleteProject(pendingDeleteProject); }}
+                    />
                 </>
             )}
         </ModalLayer>

@@ -7,6 +7,8 @@ import { SegmentValidator } from '../../modules/furnace/segmentValidation';
 import { FURNACE_PROGRAM_SEGMENT_COUNT } from '../../modules/furnace/temperatureLimits';
 import { toFurnaceDeviceError } from '../../modules/furnace/furnaceError';
 import { FurnaceErrorBanner } from './FurnaceErrorBanner';
+import { ConfirmDialog } from '../shared/ConfirmDialog';
+import { useAppStore } from '../../state/appStore';
 
 interface PresetManagerProps {
   presets: FurnacePresetMeta[];
@@ -91,17 +93,10 @@ export const PresetManager: React.FC<PresetManagerProps> = memo(({
     }
   }, []);
 
-  // 写入处理 - 只有当有有效数据时才执行写入，带安全确认框
-  // 注意：写入后需要重新读取设备段，确保 furnaceState.segments 包含完整数据
-  const handleWrite = useCallback(async () => {
-    // 检查是否有非空数据
-    if (!SegmentValidator.hasValidData(inputs)) {
-      alert('请输入至少一个程序段的温度或时间数据！');
-      return;
-    }
+  const [confirmAction, setConfirmAction] = useState<'write' | 'overwrite' | null>(null);
+  const [pendingOverwriteSegments, setPendingOverwriteSegments] = useState<ProgramSegment[] | null>(null);
 
-    if (!confirm('确认写入？')) return;
-
+  const executeWrite = useCallback(async () => {
     const segments: ProgramSegment[] = [];
     for (let i = 1; i <= FURNACE_PROGRAM_SEGMENT_COUNT; i++) {
       const temp = parseInt(inputs[`temp_${i}`] || '0');
@@ -119,6 +114,16 @@ export const PresetManager: React.FC<PresetManagerProps> = memo(({
     await onGetSegments();
   }, [inputs, onGetSegments, onSetSegments]);
 
+  // 写入处理 - 只有当有有效数据时才执行写入，带安全确认框
+  // 注意：写入后需要重新读取设备段，确保 furnaceState.segments 包含完整数据
+  const handleWrite = useCallback(() => {
+    if (!SegmentValidator.hasValidData(inputs)) {
+      useAppStore.getState().addNotification({ type: 'warning', title: '数据为空', message: '请输入至少一个程序段的温度或时间数据！' });
+      return;
+    }
+    setConfirmAction('write');
+  }, [inputs]);
+
   // 新建处理 - 清空数据和输入框，脱钩下拉菜单
   const handleNew = useCallback(() => {
     presetRequestRef.current += 1;
@@ -128,16 +133,40 @@ export const PresetManager: React.FC<PresetManagerProps> = memo(({
     setValidationErrors({});
   }, []);
 
+  const executeSave = useCallback(async (validatedSegments: ProgramSegment[], isOverwrite: boolean) => {
+    const notify = useAppStore.getState().addNotification;
+    try {
+      const saved = isOverwrite
+        ? await onUpdatePreset(currentPresetName, validatedSegments)
+        : await onCreatePreset({
+          name: currentPresetName,
+          segments: validatedSegments,
+          summary: `预设程序段：${currentPresetName}`
+        });
+
+      if (!saved) return;
+
+      await onLoadPresets();
+      notify({ type: 'success', title: '保存成功', message: `预设 "${currentPresetName}" 保存成功！` });
+    } catch (error) {
+      const deviceError = toFurnaceDeviceError(error, '保存失败');
+      setPresetError(deviceError);
+      console.error('Failed to save preset:', error);
+      notify({ type: 'error', title: '保存失败', message: deviceError.message });
+    }
+  }, [currentPresetName, onCreatePreset, onLoadPresets, onUpdatePreset]);
+
   // 保存处理 - 校验输入框，智能判断覆盖或新建
   const handleSave = useCallback(async () => {
+    const notify = useAppStore.getState().addNotification;
     if (!currentPresetName.trim()) {
-      alert('请输入预设名称！');
+      notify({ type: 'warning', title: '缺少名称', message: '请输入预设名称！' });
       return;
     }
 
     // 检查是否有数据
     if (!SegmentValidator.hasValidData(inputs)) {
-      alert('请输入至少一个程序段的温度或时间数据！');
+      notify({ type: 'warning', title: '数据为空', message: '请输入至少一个程序段的温度或时间数据！' });
       return;
     }
 
@@ -159,39 +188,22 @@ export const PresetManager: React.FC<PresetManagerProps> = memo(({
 
     if (!validationResult.is_valid) {
       setValidationErrors(validationResult.errors);
-      alert('请修正输入错误后再保存！');
+      notify({ type: 'warning', title: '输入有误', message: '请修正输入错误后再保存！' });
       return;
     }
 
     setValidationErrors({});
     setPresetError(null);
 
-    try {
-      // 检查是否为现有预设
-      const existingPreset = presets.find(p => p.name === currentPresetName);
-      if (existingPreset && !confirm(`确认覆盖预设 [${currentPresetName}] 吗？`)) {
-        return;
-      }
-
-      const saved = existingPreset
-        ? await onUpdatePreset(currentPresetName, validationResult.validated_segments)
-        : await onCreatePreset({
-          name: currentPresetName,
-          segments: validationResult.validated_segments,
-          summary: `预设程序段：${currentPresetName}`
-        });
-
-      if (!saved) return;
-
-      await onLoadPresets();
-      alert(`预设 "${currentPresetName}" 保存成功！`);
-    } catch (error) {
-      const deviceError = toFurnaceDeviceError(error, '保存失败');
-      setPresetError(deviceError);
-      console.error('Failed to save preset:', error);
-      alert(`保存失败：${deviceError.message}`);
+    const existingPreset = presets.find(p => p.name === currentPresetName);
+    if (existingPreset) {
+      setPendingOverwriteSegments(validationResult.validated_segments);
+      setConfirmAction('overwrite');
+      return;
     }
-  }, [currentPresetName, inputs, onCreatePreset, onLoadPresets, onUpdatePreset, presets]);
+
+    await executeSave(validationResult.validated_segments, false);
+  }, [currentPresetName, executeSave, inputs, presets]);
 
   // 读取运行处理 - 直接从设置程序段复制数据到预设程序段
   const handleLoadRun = useCallback(async () => {
@@ -260,6 +272,27 @@ export const PresetManager: React.FC<PresetManagerProps> = memo(({
         validation_errors={validationErrors}
       />
 
+      <ConfirmDialog
+        open={confirmAction !== null}
+        title={confirmAction === 'overwrite' ? '覆盖预设' : '写入程序段'}
+        message={confirmAction === 'overwrite' ? `确认覆盖预设 [${currentPresetName}] 吗？` : '确认写入程序段到管式炉？'}
+        confirmText="确认"
+        variant="warning"
+        onOpenChange={(open) => {
+          if (!open) {
+            setConfirmAction(null);
+            setPendingOverwriteSegments(null);
+          }
+        }}
+        onConfirm={() => {
+          if (confirmAction === 'write') {
+            return executeWrite();
+          }
+          if (confirmAction === 'overwrite' && pendingOverwriteSegments) {
+            return executeSave(pendingOverwriteSegments, true);
+          }
+        }}
+      />
     </div>
   );
 });

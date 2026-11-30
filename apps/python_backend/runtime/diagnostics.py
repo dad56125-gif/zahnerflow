@@ -9,6 +9,7 @@ import re
 from datetime import datetime, timezone
 
 from database import db
+from devices.zahner.logic import _PARAMETER_ALIASES
 from shared.contracts.common import RuntimeDiagnosticBundle
 from version import APP_VERSION
 
@@ -19,14 +20,16 @@ JSON_READ_LIMIT = 32768
 DEVICES = ("furnace", "mfc", "zahner")
 
 # 仅收集诊断所需标量；路径、样品、操作者、凭据和原始曲线不进入投影。
-PARAM_FIELDS = (
+PARAM_FIELDS = tuple(dict.fromkeys((
     "targetTemperature", "rate", "tolerance", "stabilizationTime", "coolingLinearFloor",
     "temperatureProgressExtensionSeconds", "temperatureStallTimeoutSeconds",
     "maxTemperatureWaitSeconds", "duration", "targetFlowRate", "address",
     "startFrequency", "endFrequency", "minFrequency", "maxFrequency",
     "pointsPerDecade", "amplitude", "acAmplitude", "dcPotential", "dcCurrent",
     "voltage", "current", "scanRate", "cycles", "samplingInterval",
-)
+    *_PARAMETER_ALIASES.keys(),
+    *_PARAMETER_ALIASES.values(),
+)))
 DETAIL_FIELDS = PARAM_FIELDS + (
     "currentTemperature", "initialTemperature", "finalTemperature", "lastTemperature",
     "lastConfirmedTemperature", "elapsedSeconds", "programMinutes", "programDuration",

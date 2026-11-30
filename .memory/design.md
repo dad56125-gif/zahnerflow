@@ -260,7 +260,7 @@ Furnace ETA 规则：点变温的程序段时间与节点 ETA 是两个独立事
 
 ## [数据-SQLite]
 
-当前规则：SQLite 结构只在 `database_schema.py` 的列定义中维护，新建与旧库补列引用同一定义。`PRAGMA user_version` 保存独立迁移版本，当前为 1；首次迁移在事务中补列后创建索引，失败回滚，拒绝未来版本。现有表、数据和物理列名保持不变；`/health` 报告 `schema_version`。SQLite 是本地持久化边界，保存工作流定义、执行记录、执行步骤、设备采样、ETA 样本、工作流相似索引，以及 `device_runtime_state` 运行时最后快照和 `device_runtime_events` 后端确认的生命周期事件。桌面端数据库只有一个由 Electron 确定的数据目录；Python 打开数据库后通过 `/health` 报告 `data_dir` 和 `database_path`。运行时恢复只恢复业务记录；进程重启后物理连接、设备对象、扫描 session、Promise 和轮询器一律从空状态开始，重启前仍为活动态的 Furnace 程序标记为错误，不把未知离线时间计入业务时间。
+当前规则：SQLite 结构只在 `database_schema.py` 的列定义中维护，新建与旧库补列引用同一定义。`PRAGMA user_version` 保存独立迁移版本，当前为 2（v2 迁移移除了未使用的 `hooks`、`furnace_events`、`furnace_metrics_archive` 空表与索引，并将 `furnace_history_view` 收敛至 `furnace_metrics_recent`）；升级在事务中执行，失败回滚，拒绝未来版本。现有业务表、数据和物理列名保持不变；`/health` 报告 `schema_version`。SQLite 是本地持久化边界，保存工作流定义、执行记录、执行步骤、设备采样、ETA 样本、工作流相似索引，以及 `device_runtime_state` 运行时最后快照和 `device_runtime_events` 后端确认的生命周期事件。桌面端数据库只有一个由 Electron 确定的数据目录；Python 打开数据库后通过 `/health` 报告 `data_dir` 和 `database_path`。运行时恢复只恢复业务记录；进程重启后物理连接、设备对象、扫描 session、Promise 和轮询器一律从空状态开始，重启前仍为活动态的 Furnace 程序标记为错误，不把未知离线时间计入业务时间。
 
 归属文件：`apps/python_backend/database.py`、`apps/python_backend/database_schema.py`。
 
@@ -284,7 +284,7 @@ Furnace ETA 规则：点变温的程序段时间与节点 ETA 是两个独立事
 
 当前规则：Socket.IO 自定义事件名称由 `apps/shared/contracts/events.py` 唯一维护，并生成到 `packages/types/src/contracts/events.ts`。Python 后端和前端运行时代码必须引用这些常量，不得重复硬编码跨端事件字符串。节点状态、重置、循环迭代、IVT 流数据和 EIS 结果 payload 由 `apps/shared/contracts/workflow.py` 定义并生成 TypeScript 类型。节点状态事件使用 `executionId`、`nodeId`、`originalIndex`、`unrolledIndex`、`iterationPath`、`status`、`result` 的描述性字段；循环事件携带 `executionId`，`iteration` 是从 1 开始的序号。增量事件用于实时更新，完整执行快照中的 `nodeTimings`、`loopProgress` 和 `results` 用于水合恢复。
 
-归属文件：`apps/shared/contracts/events.py`、`apps/shared/contracts/__init__.py`、`apps/shared/contracts/generate.py`、`packages/types/src/contracts/events.ts`、后端 `main.py`/runtime/路由、前端 `src/eventContracts.ts` 和 runtime client/hooks/state。
+归属文件：`apps/shared/contracts/events.py`、`apps/shared/contracts/__init__.py`、`apps/shared/contracts/generate.py`、`packages/types/src/contracts/events.ts`、后端 `main.py`/runtime/路由，以及直接从 `@zahnerflow/types` 导入的前端 runtime client/hooks/state（已移除 `eventContracts.ts` 旁路）。
 
 允许变化：可以新增事件常量或 payload 字段并重新生成 TypeScript 文件。
 
@@ -320,11 +320,11 @@ Furnace ETA 规则：点变温的程序段时间与节点 ETA 是两个独立事
 
 ## [前端-派生与展示规则]
 
-参数编辑：数值输入允许暂存未完成的小数，失焦时验证有限数；显式清空保留空字符串并交给启动校验，其他不完整数值恢复字段默认值，不能把 NaN 写入节点配置。规范字段与界面别名同存时按后端规范值展示，编辑界面字段同步已有规范字段；专用温度/MFC 输入和设备选择沿用属性栏的编辑锁。
+参数编辑：数值输入允许暂存未完成的小数，失焦或按 `Enter` 时验证有限数并提交，按 `Escape` 还原；显式清空保留空字符串并交给启动校验，其他不完整数值恢复字段默认值，不能把 NaN 写入节点配置。规范字段与界面别名同存时按后端规范值展示，编辑界面字段同步已存在的规范字段与别名；专用温度/MFC 输入和设备选择沿用属性栏的编辑锁。`eis_potentiostatic` 关闭 `enableDcBias` 时，画布统一显示 `OCV` 并禁用直流偏置输入。
 
 Furnace 程序显示：公开程序段使用按段号递增的 DOM 顺序，在响应式网格中按行从左到右显示 C01/t01、C02/t02 等对应段；不同列数不改变段号与寄存器、保存数据的绑定。
 
-当前规则：执行 phase 的含义由 `executionPhases` 表定义，`describeExecution` 将其组织为 `is`、`can`、`keeps`、`view`、`identity`、`progress`、`result`、`command` 等可读分组；React 组件只消费这些自然语言字段，不各自解释原始状态字符串。Zustand 执行 store 只保存 `identity`、`nodes`、`progress`、完整 `snapshot` 和独立 `command` 请求状态，不维护可互相矛盾的布尔副本。设备入口是否可用由 runtime device selectors 统一派生。节点是否有 IVT/EIS 图表、属于哪个图表组、显示名称和报告参数摘要由 `NODE_PRESENTATION_SPECS`/`NODE_CONFIGS` 统一定义，RightPanel、Dashboard、DataViewer、MeasurementChart、展开浏览器和报告共同消费。测量图表面板每次打开时只对真正处于 active 执行中的当前测量节点自动聚焦；用户手动选择类型、节点或批量范围后，本次打开期间保留用户视图，不提供额外的“跟随当前测试”按钮。IVT/EIS 曲线缓存均按 execution、原节点索引和迭代路径隔离，图表实例按 execution 和节点身份重建；节点或执行切换时必须恢复对应缓存或显示空图，不得沿用前一节点的 series。终态继续保留当前 execution id，使各类曲线具有一致生命周期，显式重置时统一清空。参数摘要对有限浮点数统一去除二进制噪声并保留有效数字，不得把小量级科学参数舍入成零。展开预览的行、组与 Finder 导航由 `unrollViewModel` 适配；其中仍有搜索辅助结构，但当前界面不提供文本搜索。定时节点的日期转换和 5 分钟至 24 小时选择边界由 `utils/scheduledStart.ts` 统一处理。通知列表和面板开关只保存在 `appStore`。
+当前规则：执行 phase 语义由 `apps/shared/contracts/workflow.py`（`EXECUTION_PHASE_SPECS`）唯一定义并生成至 `@zahnerflow/types`，后端 `execution_semantics.py` 与前端 `executionPhases` 共同消费；`describeExecution` 将其组织为 `is`、`can`、`keeps`、`view`、`identity`、`progress`、`result`、`command` 等可读分组；React 组件只消费这些自然语言字段，不各自解释原始状态字符串。Zustand 执行 store 只保存 `identity`、`nodes`、`progress`、完整 `snapshot` 和独立 `command` 请求状态，不维护可互相矛盾的布尔副本。设备入口是否可用由 runtime device selectors 统一派生。节点是否有 IVT/EIS 图表、属于哪个图表组、显示名称和报告参数摘要由 `NODE_PRESENTATION_SPECS`/`NODE_CONFIGS` 统一定义，RightPanel、Dashboard、DataViewer、MeasurementChart、展开浏览器和报告共同消费；画布节点参数展示复用 `MEASUREMENT_PARAMETER_ALIASES` 回退读取。测量图表面板每次打开时只对真正处于 active 执行中的当前测量节点自动聚焦；用户手动选择类型、节点或批量范围后，本次打开期间保留用户视图，不提供额外的“跟随当前测试”按钮。IVT/EIS 曲线缓存均按 execution、原节点索引和迭代路径隔离，图表实例按 execution 和节点身份重建；节点或执行切换时必须恢复对应缓存或显示空图，不得沿用前一节点的 series。终态继续保留当前 execution id，使各类曲线具有一致生命周期，显式重置时统一清空。参数摘要对有限浮点数统一去除二进制噪声并保留有效数字，不得把小量级科学参数舍入成零。展开预览的行、组与 Finder 导航由 `unrollViewModel` 适配；其中仍有搜索辅助结构，但当前界面不提供文本搜索。定时节点的日期转换和 5 分钟至 24 小时选择边界由 `utils/scheduledStart.ts` 统一处理。通知列表和面板开关只保存在 `appStore`，交互确认与提示统一使用 `ConfirmDialog` 与 `appStore.addNotification`（ESLint 禁止原生 `alert`/`confirm`、`console.log` 及下层反向导入 `components/`）。
 
 归属文件：`apps/frontend/src/state/executionStateModel.ts`、`apps/frontend/src/state/executionStateBridge.ts`、`apps/frontend/src/state/appStore.ts`、`apps/frontend/src/modules/common/runtimeDeviceSelectors.ts`、`apps/frontend/src/types/NodeConfiguration.ts`、`apps/frontend/src/components/measurement-dashboard/MeasurementDashboard.tsx`、`apps/frontend/src/components/measurement-dashboard/MeasurementChart.tsx`、`apps/frontend/src/hooks/useMeasurementStream.ts`、`apps/frontend/src/hooks/useEisData.ts`、`apps/frontend/src/components/unrollViewModel.ts`、`apps/frontend/src/utils/iterationPath.ts`、`apps/frontend/src/utils/scheduledStart.ts` 及其消费组件。
 

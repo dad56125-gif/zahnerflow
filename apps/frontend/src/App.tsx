@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useLayoutEffect, useMemo, useRef, lazy, Suspense } from 'react';
 import type { NodeCategory, WorkstationType, WorkflowNode } from '@zahnerflow/types';
-import { getNodeGroupsByWorkstation } from './utils/nodeUtilities';
+import { NODE_GROUPS } from './types/NodeConfiguration';
 
 import { TopBar } from './components/TopBar';
 import type { Workstation } from './components/TopBar';
@@ -64,7 +64,7 @@ const AppContent: React.FC = () => {
   const [furnaceState, furnaceControls] = useFurnace();
   const [mfcState, mfcControls] = useMfc();
   const [selectedWorkstation, setSelectedWorkstation] = useState<WorkstationType | null>(null);
-  const workstationNodeGroups = useMemo(() => selectedWorkstation ? getNodeGroupsByWorkstation(selectedWorkstation) : EMPTY_NODE_GROUPS, [selectedWorkstation]);
+  const workstationNodeGroups = useMemo(() => selectedWorkstation ? NODE_GROUPS : EMPTY_NODE_GROUPS, [selectedWorkstation]);
 
   const setNotificationPanelOpen = useAppStore(state => state.setNotificationPanelOpen);
   const [fixedDevice, setFixedDevice] = useState<'furnace' | 'mfc' | null>(null);

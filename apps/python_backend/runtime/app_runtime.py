@@ -1,6 +1,7 @@
 """Application runtime for the single-process local backend."""
 
 from __future__ import annotations
+from time_utils import utc_now_iso
 
 import asyncio
 import copy
@@ -501,7 +502,7 @@ class AppRuntime:
         await self._commit_runtime_state(device, updates, event_type="communication_error")
 
     async def on_experiment_state(self, payload: dict) -> None:
-        now = datetime.utcnow().isoformat() + "Z"
+        now = utc_now_iso()
         self.experiment_state.update(
             {
                 "status": payload.get("status", self.experiment_state.get("status")),
@@ -527,7 +528,7 @@ class AppRuntime:
         await self.emit(WORKFLOW_SNAPSHOT, self.execution_snapshot())
 
     async def on_execution_timeline_started(self, payload: dict) -> None:
-        now = datetime.utcnow().isoformat() + "Z"
+        now = utc_now_iso()
         self._execution_started_at = now
         timeline = payload.get("timeline")
         if not isinstance(timeline, dict):
@@ -569,7 +570,7 @@ class AppRuntime:
         )
 
     async def on_execution_step_started(self, payload: dict) -> dict:
-        now = datetime.utcnow().isoformat() + "Z"
+        now = utc_now_iso()
         step_info = dict(payload.get("stepInfo") or {})
         unrolled_index = step_info.get("unrolledIndex")
         timeline_step = self._timeline_step(unrolled_index)
@@ -704,7 +705,7 @@ class AppRuntime:
                 timeline_step["etaConfidence"] = 1.0
                 timeline_step["completed"] = True
 
-        now = datetime.utcnow().isoformat() + "Z"
+        now = utc_now_iso()
         node_timings = list(self.experiment_state.get("nodeTimings", []))
         matched_timing = None
         for timing in reversed(node_timings):
@@ -745,7 +746,7 @@ class AppRuntime:
                     "type": "warning",
                     "title": "测量安全停止",
                     "message": warning.get("message") or "测量因安全限制提前停止",
-                    "timestamp": datetime.utcnow().isoformat() + "Z",
+                    "timestamp": utc_now_iso(),
                     "details": {
                         "warningType": warning.get("warningType"),
                         "metadata": warning.get("metadata") or {},
@@ -767,7 +768,7 @@ class AppRuntime:
                 )
             except Exception as email_err:
                 print(f"[Runtime] Warning email notification error: {email_err}")
-        now = datetime.utcnow().isoformat() + "Z"
+        now = utc_now_iso()
         active_status = self.execution.status
         next_status = active_status
         await self.on_experiment_state(
@@ -794,7 +795,7 @@ class AppRuntime:
         if exec_id:
             finish_execution(exec_id, status, duration_ms, error)
 
-        now = datetime.utcnow().isoformat() + "Z"
+        now = utc_now_iso()
         node_timings = copy.deepcopy(self.experiment_state.get("nodeTimings", []))
         if status in {"failed", "cancelled"}:
             for timing in node_timings:
@@ -828,7 +829,7 @@ class AppRuntime:
                 "durationMs": duration_ms,
                 "error": error,
                 "failure": failure,
-                "timestamp": datetime.utcnow().isoformat() + "Z",
+                "timestamp": utc_now_iso(),
             },
         )
         notification_copy = {
@@ -864,7 +865,7 @@ class AppRuntime:
                 **notification_copy,
                 "executionId": exec_id,
                 "failure": failure,
-                "timestamp": datetime.utcnow().isoformat() + "Z",
+                "timestamp": utc_now_iso(),
                 "details": {
                     "durationMs": duration_ms,
                     "error": error,
@@ -1064,7 +1065,7 @@ class AppRuntime:
             "connected": connected,
             "mode": self.devices.device_mode(device),
             "profile": profile,
-            "timestamp": timestamp or datetime.utcnow().isoformat() + "Z",
+            "timestamp": timestamp or utc_now_iso(),
             "payload": payload,
             "connectionState": {
                 "status": connection_status,
@@ -1437,12 +1438,12 @@ class AppRuntime:
     def _elapsed_seconds(self, now: str | None = None) -> float:
         if not self._execution_started_at:
             return 0.0
-        return _seconds_between(self._execution_started_at, now or datetime.utcnow().isoformat() + "Z")
+        return _seconds_between(self._execution_started_at, now or utc_now_iso())
 
     def _eta_snapshot(self, now: str | None = None, finished: bool = False) -> dict | None:
         if not self._execution_timeline:
             return None
-        now = now or datetime.utcnow().isoformat() + "Z"
+        now = now or utc_now_iso()
         elapsed = self._elapsed_seconds(now)
         if finished:
             remaining = 0.0

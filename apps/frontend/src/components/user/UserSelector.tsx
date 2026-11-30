@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { useUser } from '../shared/userContextState';
+import { useUser } from '../../state/userContextState';
 import { UserSettingsModal } from './UserSettingsModal';
 import { useDropdownPosition } from '../shared/useDropdownPosition';
 import { Dropdown } from '../shared/Dropdown';
@@ -7,6 +7,7 @@ import { ModalLayer } from '../shared/OverlayLayer';
 import { CjkText, SpacedCjkText } from '../common/SpacedCjkText';
 import { UiIconSvg } from '../shared/UiIconSvg';
 import { resolveAvatarSrc } from '../../utils/avatarAssets';
+import { useAppStore } from '../../state/appStore';
 
 interface UserSelectorProps {
   currentUser: string;
@@ -121,10 +122,10 @@ export const UserSelector: React.FC<UserSelectorProps> = ({
         setShowDeleteDialog(false);
         setUserToDelete('');
       } else {
-        alert('删除用户失败');
+        useAppStore.getState().addNotification({ type: 'error', title: '删除用户失败', message: '删除用户失败' });
       }
     } catch (err: unknown) {
-      alert(`删除用户失败: ${errorMessage(err, '未知错误')}`);
+      useAppStore.getState().addNotification({ type: 'error', title: '删除用户失败', message: errorMessage(err, '未知错误') });
     }
   };
 

@@ -1,6 +1,7 @@
 """
 Users — /api/users 路由
 """
+from time_utils import utc_now_iso
 import sqlite3
 import time
 import random
@@ -26,7 +27,7 @@ def create_user(body: dict):
     if row:
         return {"success": False, "message": f"User '{username}' already exists"}
     u_id = f"user_{int(time.time() * 1000)}_{random.randint(1000, 9999)}"
-    now = datetime.utcnow().isoformat() + 'Z'
+    now = utc_now_iso()
     try:
         db.conn.execute("INSERT INTO users (id, username, email, created_at) VALUES (?, ?, ?, ?)",
                         (u_id, username, body.get("email"), now))

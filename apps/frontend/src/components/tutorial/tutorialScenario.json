@@ -92,7 +92,13 @@
       "lastCommand": null,
       "lastError": null
     },
-    "capabilities": ["connect", "status", "scan", "setpoint", "history"],
+    "capabilities": [
+      "connect",
+      "status",
+      "scan",
+      "setpoint",
+      "history"
+    ],
     "deviceCount": 0,
     "error": null,
     "runtimeState": {
@@ -134,7 +140,11 @@
       "lastCommand": null,
       "lastError": null
     },
-    "capabilities": ["connect", "status", "measure"],
+    "capabilities": [
+      "connect",
+      "status",
+      "measure"
+    ],
     "deviceCount": 0,
     "error": null,
     "runtimeState": {
@@ -214,8 +224,7 @@
         "type": "ocp_measurement",
         "config": {
           "measurementDuration": 8,
-          "samplingInterval": 1,
-          "check_battery_health": false
+          "samplingInterval": 1
         },
         "group": null
       }
@@ -287,7 +296,9 @@
     "loopProgress": [],
     "error": null,
     "timestamp": "2026-09-19T18:06:32.869423Z",
-    "results": [null]
+    "results": [
+      null
+    ]
   },
   "events": [
     {
@@ -405,7 +416,13 @@
           "lastCommand": null,
           "lastError": null
         },
-        "capabilities": ["connect", "status", "scan", "setpoint", "history"],
+        "capabilities": [
+          "connect",
+          "status",
+          "scan",
+          "setpoint",
+          "history"
+        ],
         "deviceCount": 0,
         "error": null,
         "runtimeState": {
@@ -451,7 +468,11 @@
           "lastCommand": null,
           "lastError": null
         },
-        "capabilities": ["connect", "status", "measure"],
+        "capabilities": [
+          "connect",
+          "status",
+          "measure"
+        ],
         "deviceCount": 0,
         "error": null,
         "runtimeState": {
@@ -493,8 +514,7 @@
             "type": "ocp_measurement",
             "config": {
               "measurementDuration": 8,
-              "samplingInterval": 1,
-              "check_battery_health": false
+              "samplingInterval": 1
             },
             "group": null
           }
@@ -539,8 +559,7 @@
             "type": "ocp_measurement",
             "config": {
               "measurementDuration": 8,
-              "samplingInterval": 1,
-              "check_battery_health": false
+              "samplingInterval": 1
             },
             "group": null
           }
@@ -636,8 +655,7 @@
             "type": "ocp_measurement",
             "config": {
               "measurementDuration": 8,
-              "samplingInterval": 1,
-              "check_battery_health": false
+              "samplingInterval": 1
             },
             "group": null
           }
@@ -683,7 +701,9 @@
           }
         ],
         "loopProgress": [],
-        "results": [null],
+        "results": [
+          null
+        ],
         "error": null,
         "timestamp": "2026-09-19T18:06:32.367725Z",
         "runtimeId": "8981a55073c1479f808474cb704674f3",
@@ -707,8 +727,7 @@
             "type": "ocp_measurement",
             "config": {
               "measurementDuration": 8,
-              "samplingInterval": 1,
-              "check_battery_health": false
+              "samplingInterval": 1
             },
             "group": null
           }
@@ -766,7 +785,9 @@
           }
         ],
         "loopProgress": [],
-        "results": [null],
+        "results": [
+          null
+        ],
         "error": null,
         "timestamp": "2026-09-19T18:06:32.370540Z",
         "runtimeId": "8981a55073c1479f808474cb704674f3",
@@ -948,8 +969,7 @@
             "type": "ocp_measurement",
             "config": {
               "measurementDuration": 8,
-              "samplingInterval": 1,
-              "check_battery_health": false
+              "samplingInterval": 1
             },
             "group": null
           }
@@ -1045,8 +1065,7 @@
             "type": "ocp_measurement",
             "config": {
               "measurementDuration": 8,
-              "samplingInterval": 1,
-              "check_battery_health": false
+              "samplingInterval": 1
             },
             "group": null
           }
@@ -1180,8 +1199,7 @@
             "type": "ocp_measurement",
             "config": {
               "measurementDuration": 8,
-              "samplingInterval": 1,
-              "check_battery_health": false
+              "samplingInterval": 1
             },
             "group": null
           }
@@ -1251,7 +1269,9 @@
           }
         ],
         "loopProgress": [],
-        "results": [null],
+        "results": [
+          null
+        ],
         "error": null,
         "timestamp": "2026-09-19T18:06:32.572918Z",
         "runtimeId": "8981a55073c1479f808474cb704674f3",
@@ -1275,8 +1295,7 @@
             "type": "ocp_measurement",
             "config": {
               "measurementDuration": 8,
-              "samplingInterval": 1,
-              "check_battery_health": false
+              "samplingInterval": 1
             },
             "group": null
           }
@@ -1346,7 +1365,9 @@
           }
         ],
         "loopProgress": [],
-        "results": [null],
+        "results": [
+          null
+        ],
         "error": null,
         "timestamp": "2026-09-19T18:06:32.575549Z",
         "runtimeId": "8981a55073c1479f808474cb704674f3",
@@ -1403,8 +1424,7 @@
           "type": "ocp_measurement",
           "config": {
             "measurementDuration": 8,
-            "samplingInterval": 1,
-            "check_battery_health": false
+            "samplingInterval": 1
           },
           "group": null
         }
@@ -1453,7 +1473,6 @@
         "nodeType": "ocp_measurement",
         "status": "completed",
         "params": {
-          "check_battery_health": false,
           "measurementDuration": 8,
           "measurement_type": "ocp_measurement",
           "samplingInterval": 1
@@ -1560,8 +1579,7 @@
         "type": "ocp_measurement",
         "config": {
           "measurementDuration": 8,
-          "samplingInterval": 1,
-          "check_battery_health": false
+          "samplingInterval": 1
         },
         "group": null
       }
@@ -1645,8 +1663,7 @@
             "type": "ocp_measurement",
             "config": {
               "measurementDuration": 120,
-              "samplingInterval": 1,
-              "check_battery_health": false
+              "samplingInterval": 1
             },
             "group": null
           }
@@ -1704,7 +1721,9 @@
           }
         ],
         "loopProgress": [],
-        "results": [null],
+        "results": [
+          null
+        ],
         "error": null,
         "timestamp": "2026-09-19T18:16:39.613288Z",
         "runtimeId": "8981a55073c1479f808474cb704674f3",
@@ -1727,8 +1746,7 @@
             "type": "ocp_measurement",
             "config": {
               "measurementDuration": 120,
-              "samplingInterval": 1,
-              "check_battery_health": false
+              "samplingInterval": 1
             },
             "group": null
           }
@@ -1813,8 +1831,7 @@
             "type": "ocp_measurement",
             "config": {
               "measurementDuration": 120,
-              "samplingInterval": 1,
-              "check_battery_health": false
+              "samplingInterval": 1
             },
             "group": null
           }

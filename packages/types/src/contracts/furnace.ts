@@ -89,3 +89,12 @@ export interface SegmentProgress {
 }
 
 export type FurnaceSample = FurnaceStatus;
+
+export const FURNACE_LIMITS = {
+  "minTemperatureC": 25,
+  "maxTemperatureC": 1100,
+  "hardwareSegmentCount": 30,
+  "programSegmentCount": 27,
+  "rateMinCPerMin": 0.1,
+  "rateMaxCPerMin": 20.0
+} as const;

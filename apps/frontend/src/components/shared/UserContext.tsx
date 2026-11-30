@@ -6,7 +6,7 @@ import {
   type FilePathConfig,
   type User,
   type UserContextValue,
-} from './userContextState';
+} from '../../state/userContextState';
 
 import { DEFAULT_FILE_PATH_CONFIG } from '@zahnerflow/types';
 import type { UserSettingsResponse } from '@zahnerflow/types';

@@ -152,7 +152,6 @@ export const NODE_CONFIGS: Record<NodeType, NodeConfig> = {
     description: '断开外加极化后记录体系的开路电位随时间变化，可用于观察电位稳定性或评估电池状态。',
     icon: 'ocp_measurement',
     defaultParameters: {
-      check_battery_health: false,
       measurementDuration: 60.0,
       samplingInterval: 1.0
     }
@@ -637,7 +636,3 @@ export const NODE_GROUPS: Record<NodeCategory, NodeType[]> = {
   ],
   flow_control: ['loop_start', 'loop_end', 'wait_delay', 'scheduled_start', 'workflow_block']
 };
-
-// Zahner 特有配置 (复用通用配置)
-export const ZAHNER_NODE_CONFIGS = { ...NODE_CONFIGS };
-export const ZAHNER_NODE_GROUPS = { ...NODE_GROUPS };

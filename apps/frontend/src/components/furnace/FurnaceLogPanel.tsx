@@ -6,7 +6,7 @@
 
 import React from 'react';
 import { SpacedCjkText } from '../common/SpacedCjkText';
-import type { DeviceDiagnostics } from '../common/DeviceDiagnosticsPanel';
+import type { DeviceDiagnostics } from '../../modules/common/deviceDiagnosticsTypes';
 
 interface LogEntry {
   id: string | number;

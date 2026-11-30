@@ -2,6 +2,21 @@
 
 本文记录按设计锚点索引的演进历史。各条设计影响和验证结论只对应当时版本，不代表当前代码已重新验收；现状以 design.md 与当前代码为准。历史路径或临时证据可能已清理，可按记录日期与 Git 历史追溯。新增记录必须引用 design.md 中存在的锚点。
 
+## 2026-11-30 - 架构收敛、死代码清理与权威源统一
+
+锚点：[数据-SQLite]，[接口-前端契约]，[接口-事件契约]，[设备-驱动调用]，[前端-派生与展示规则]，[前端-浮层系统]
+
+原因：全仓扫描发现多处死代码、幽灵分支、前后端契约/默认值漂移、跨层逆向引用及缺乏机器门禁的问题，需收敛至单一权威源并降低后续维护成本。
+
+变更：
+1. 清理死代码与幽灵分支：移除未实现的 `check_battery_health` / `BatteryHealth`、5 个无调用文件路由、工作站伪多态层与 `eventContracts.ts` 旁路；数据库迁移至 `SCHEMA_VERSION = 2` 移除 `hooks`、`furnace_events`、`furnace_metrics_archive` 空表。
+2. 消除逆向与跨层耦合：移动 `userContextState` 至 `state/`、抽离 `deviceDiagnosticsTypes.ts` 与 `tutorialTypes.ts` 消除前端 4 条逆向依赖与 2 个环依赖；后端抽离 `time_utils.py`（替代 `datetime.utcnow`）、`runtime/output_paths.py`（替代 `experiment_worker.py`）、`workflow_repository.py`（消除 `executions` 跨路由引用与 `workflow_features.db` 注入）、`devices/mfc/common.py` 与 `logic.calculate_stats`（消除模拟器对 `real_device` 反向依赖）。
+3. 收敛权威源与交互一致性：`contracts/workflow.py` 与 `contracts/furnace.py` 统一导出 `WorkstationType`/`NodeType`/`NodeCategory`、`EXECUTION_PHASE_SPECS` 与 `FURNACE_LIMITS`，`generate.py` 新增 `--check`；统一 `DEFAULT_SAFETY_LIMITS` 与模拟器 `voltage_ramp` 的 OCV 参考叠加；画布参数展示走别名回退并在关闭 `enableDcBias` 时统一显示 `OCV`；全部 22 处原生弹窗迁移至 `ConfirmDialog` 与 `appStore.addNotification`；ESLint 启用 `no-alert`、`no-console` 与分层导入限制，CI 补充 `type-check` 与 `lint`。应用版本由 `2.14.1` 升至 `2.15.0`（MINOR）。
+
+设计影响：单一事实源、数据库迁移（v2）与前端质量门禁已落入代码与 CI；运行拓扑和 `AppRuntime` 单进程架构保持不变。
+
+验证：`pnpm version:check`、`contracts.generate --check`、`python -m compileall`、`pnpm --filter @zahnerflow/types build`、`pnpm --filter zahnerflow-desktop type-check`、`pnpm --filter zahnerflow-flowgram lint`（0 errors 0 warnings）、`pnpm --filter zahnerflow-flowgram build` 与 `pnpm design:check` 通过；未启动真机或浏览器端到端回归。
+
 ## 2026-10-19 - 增加桌面手动检查更新与安装包下载
 
 锚点：[桌面-手动更新]

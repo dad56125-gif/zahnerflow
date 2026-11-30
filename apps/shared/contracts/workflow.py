@@ -13,11 +13,43 @@ from .common import ExecutionFailure
 
 # ==================== 基础枚举 ====================
 
-WorkstationType = str  # 'zahner-zennium'
+WORKSTATION_TYPE_VALUES = ("zahner-zennium",)
 
-NodeType = str  # 节点类型联合
+NODE_TYPE_VALUES = (
+    "startup",
+    "shutdown",
+    "change_temperature",
+    "change_gas_flow",
+    "eis_potentiostatic",
+    "eis_galvanostatic",
+    "ocp_measurement",
+    "chronoamperometry",
+    "chronopotentiometry",
+    "voltage_ramp",
+    "current_ramp",
+    "galvanostatic_switching",
+    "potentiostatic_switching",
+    "galvanostatic_step_ramp",
+    "potentiostatic_step_ramp",
+    "loop_start",
+    "loop_end",
+    "wait_delay",
+    "scheduled_start",
+    "workflow_block",
+)
 
-NodeCategory = str  # 'device' | 'basic_measurement' | 'advanced_measurement' | 'flow_control'
+NODE_CATEGORY_VALUES = (
+    "device",
+    "basic_measurement",
+    "advanced_measurement",
+    "flow_control",
+)
+
+WorkstationType = Literal[*WORKSTATION_TYPE_VALUES]
+
+NodeType = Literal[*NODE_TYPE_VALUES]
+
+NodeCategory = Literal[*NODE_CATEGORY_VALUES]
 
 EXECUTION_PHASE_VALUES = (
     "idle",
@@ -28,6 +60,16 @@ EXECUTION_PHASE_VALUES = (
     "failed",
     "cancelled",
 )
+
+EXECUTION_PHASE_SPECS = {
+    "idle": {"group": "idle", "allowedCommands": ["start"]},
+    "running": {"group": "active", "allowedCommands": ["pause", "cancel"]},
+    "paused": {"group": "active", "allowedCommands": ["resume", "cancel"]},
+    "cancelling": {"group": "active", "allowedCommands": []},
+    "completed": {"group": "terminal", "allowedCommands": ["reset"]},
+    "failed": {"group": "terminal", "allowedCommands": ["reset"]},
+    "cancelled": {"group": "terminal", "allowedCommands": ["reset"]},
+}
 
 ExecutionPhase = Literal[*EXECUTION_PHASE_VALUES]
 

@@ -1,4 +1,4 @@
-import type { ExecutionPhase, ExecutionSnapshot, NodeStatus } from '@zahnerflow/types';
+import { EXECUTION_PHASE_SPECS, type ExecutionPhase, type ExecutionSnapshot, type NodeStatus } from '@zahnerflow/types';
 
 export type ExecutionCommand = 'start' | 'pause' | 'resume' | 'cancel' | 'reset';
 
@@ -74,15 +74,26 @@ const phaseDefinition = (
   view: { label, message, color },
 });
 
-export const executionPhases = {
-  idle: phaseDefinition('idle', 'idle', ['start'], '就绪', '等待执行', 'var(--color-neutral)'),
-  running: phaseDefinition('running', 'active', ['pause', 'cancel'], '运行中', '流程运行中...', 'var(--color-primary)'),
-  paused: phaseDefinition('paused', 'active', ['resume', 'cancel'], '已暂停', '流程已暂停', 'var(--color-primary)'),
-  cancelling: phaseDefinition('cancelling', 'active', [], '停止中', '等待当前节点结束...', 'var(--color-warning)'),
-  completed: phaseDefinition('completed', 'terminal', ['reset'], '已完成', '流程已完成', 'var(--color-success)'),
-  failed: phaseDefinition('failed', 'terminal', ['reset'], '执行失败', '流程执行失败', 'var(--color-danger)'),
-  cancelled: phaseDefinition('cancelled', 'terminal', ['reset'], '已取消', '流程已取消', 'var(--color-warning)'),
-} satisfies Record<ExecutionPhase, ExecutionPhaseDefinition>;
+const PHASE_UI_META: Record<ExecutionPhase, { label: string; message: string; color: string }> = {
+  idle: { label: '就绪', message: '等待执行', color: 'var(--color-neutral)' },
+  running: { label: '运行中', message: '流程运行中...', color: 'var(--color-primary)' },
+  paused: { label: '已暂停', message: '流程已暂停', color: 'var(--color-primary)' },
+  cancelling: { label: '停止中', message: '等待当前节点结束...', color: 'var(--color-warning)' },
+  completed: { label: '已完成', message: '流程已完成', color: 'var(--color-success)' },
+  failed: { label: '执行失败', message: '流程执行失败', color: 'var(--color-danger)' },
+  cancelled: { label: '已取消', message: '流程已取消', color: 'var(--color-warning)' },
+};
+
+export const executionPhases = Object.fromEntries(
+  (Object.keys(EXECUTION_PHASE_SPECS) as ExecutionPhase[]).map((phase) => {
+    const spec = EXECUTION_PHASE_SPECS[phase];
+    const ui = PHASE_UI_META[phase];
+    return [
+      phase,
+      phaseDefinition(phase, spec.group, spec.allowedCommands, ui.label, ui.message, ui.color),
+    ];
+  }),
+) as Record<ExecutionPhase, ExecutionPhaseDefinition>;
 
 export interface ExecutionStateDescription extends ExecutionPhaseDefinition {
   phase: ExecutionPhase;

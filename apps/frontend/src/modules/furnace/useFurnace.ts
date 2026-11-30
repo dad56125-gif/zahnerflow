@@ -8,7 +8,7 @@ import { registerWorkspaceParticipant } from '../../tutorialEnvironment';
 import { useLayoutEffect, useState, useCallback, useEffect, useRef } from 'react';
 import { runtimeClient } from '../../runtimeClient';
 import type { DeviceError, LogEntry, DeviceConnectionStatus, HistoryQueryParams } from '@zahnerflow/types';
-import type { CommandLogEntry, DeviceDiagnostics } from '../../components/common/DeviceDiagnosticsPanel';
+import type { CommandLogEntry, DeviceDiagnostics } from '../common/deviceDiagnosticsTypes';
 import type { RuntimeDeviceState, RuntimeDeviceStatusEnvelope } from '@zahnerflow/types';
 import { useRuntimeDeviceStatusSubscription } from '../common/useRuntimeDeviceStatusSubscription';
 import { FURNACE_PROGRAM_SEGMENT_COUNT } from './temperatureLimits';
@@ -30,13 +30,6 @@ interface FurnaceHistoryRow {
   segmentTime?: number;
   segmentTimeSet?: number;
 }
-
-const toBackendHistoryParams = (params: HistoryQueryParams): Record<string, string | number | undefined> => ({
-  from_ts: params.from ?? undefined,
-  to: params.to ?? undefined,
-  limit: params.limit ?? undefined,
-  downsample: params.downsample ?? undefined,
-});
 
 const furnaceStatusText = (statusCode: unknown): string => {
   const code = Number(statusCode);
@@ -554,7 +547,7 @@ export function useFurnace(): [FurnaceState, FurnaceControls] {
     async (params?: HistoryQueryParams): Promise<boolean> => {
       return execute(async () => {
         const p = params || state.history_params;
-        const rows = await runtimeClient.devices.furnace.temperatureLogs<FurnaceHistoryRow[]>(toBackendHistoryParams(p));
+        const rows = await runtimeClient.devices.furnace.temperatureLogs<FurnaceHistoryRow[]>({ ...p });
         updateState({
           history_data: rows.map((row) => ({
             timestamp: row.timestamp,

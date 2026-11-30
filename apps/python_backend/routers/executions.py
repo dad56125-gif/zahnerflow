@@ -3,6 +3,7 @@ Executions — /api/executions routes.
 """
 
 from __future__ import annotations
+from time_utils import utc_now_iso
 
 import asyncio
 import json
@@ -180,7 +181,7 @@ async def create_execution(request: ExecutionStartRequest):
     resolved_workflow = None
     if body.get("nodes"):
         wf_name = workflow_name or f"工作流 {datetime.now().strftime('%Y/%m/%d %H:%M:%S')}"
-        from routers.workflows import resolve_or_create_workflow
+        from workflow_repository import resolve_or_create_workflow
         resolved_workflow = resolve_or_create_workflow(
             {"name": wf_name, "nodes": nodes, "ownerName": owner_name},
             based_on_workflow_id=requested_workflow_id,
@@ -192,7 +193,7 @@ async def create_execution(request: ExecutionStartRequest):
         workflow_name = resolved_workflow["name"]
 
     exec_id = f"exec_{int(time.time() * 1000)}_{random.randint(100, 999)}"
-    now = datetime.utcnow().isoformat() + "Z"
+    now = utc_now_iso()
 
     wf_snapshot_payload = {
         **(resolved_workflow or {}),
@@ -401,11 +402,11 @@ async def reset_execution():
         raise HTTPException(status_code=400, detail="Cannot reset while running")
     runtime.reset_execution_state()
     if sio:
-        timestamp = datetime.utcnow().isoformat() + "Z"
+        timestamp = utc_now_iso()
         await sio.emit(WORKFLOW_NODES_RESET, {"targetStatus": "ready", "timestamp": timestamp})
         snapshot = runtime.execution_snapshot()
         await sio.emit(WORKFLOW_SNAPSHOT, snapshot)
-    return {"success": True, "message": "Execution reset successfully", "timestamp": datetime.utcnow().isoformat() + "Z"}
+    return {"success": True, "message": "Execution reset successfully", "timestamp": utc_now_iso()}
 
 
 def _execution_command_http_error(exc: Exception) -> HTTPException:

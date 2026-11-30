@@ -8,7 +8,7 @@ import { registerWorkspaceParticipant } from '../../tutorialEnvironment';
 import { useLayoutEffect, useState, useCallback, useEffect, useRef } from 'react';
 import { runtimeClient } from '../../runtimeClient';
 import type { DeviceError, DeviceConnectionStatus, HistoryQueryParams, LogEntry } from '@zahnerflow/types';
-import type { CommandLogEntry, DeviceDiagnostics } from '../../components/common/DeviceDiagnosticsPanel';
+import type { CommandLogEntry, DeviceDiagnostics } from '../common/deviceDiagnosticsTypes';
 import type { RuntimeDeviceState, RuntimeDeviceStatusEnvelope } from '@zahnerflow/types';
 import { useRuntimeDeviceStatusSubscription } from '../common/useRuntimeDeviceStatusSubscription';
 import {
@@ -45,14 +45,6 @@ const getDefaultHistoryParams = (): HistoryQueryParams => {
     downsample: 10,
   };
 };
-
-const toBackendHistoryParams = (address: number, params: HistoryQueryParams): Record<string, string | number | undefined> => ({
-  address,
-  from_ts: params.from ?? undefined,
-  to: params.to ?? undefined,
-  limit: params.limit ?? undefined,
-  downsample: params.downsample ?? undefined,
-});
 
 const toMfcDevice = (
   statusData: RuntimeMfcDeviceStatus,
@@ -107,7 +99,6 @@ export interface MfcState {
   isScanStopping: boolean;
   error: DeviceError | null;
   lastUpdate: Date | null;
-  pollCount: number;
   loading: boolean;
   logs: LogEntry[];
   diagnostics: DeviceDiagnostics;
@@ -135,8 +126,6 @@ export interface MfcControls {
   reset: () => void;
   clearError: () => void;
   refresh: () => Promise<void>;
-  updateDeviceStatus: (address: number, data: unknown) => void;
-  updateFlowData: (address: number, data: unknown) => void;
   clearLogs: () => void;
   loadCommandLogs: () => Promise<void>;
   clearCommandLogs: () => Promise<void>;
@@ -159,7 +148,6 @@ const createInitialState = (): MfcState => ({
   isScanStopping: false,
   error: null,
   lastUpdate: null,
-  pollCount: 0,
   loading: false,
   logs: [],
   diagnostics: { mode: 'disconnected' },
@@ -646,9 +634,10 @@ export function useMfc(): [MfcState, MfcControls] {
     async (address: number, params?: HistoryQueryParams): Promise<void> => {
       try {
         const finalParams = params || state.historyParams;
-        const response = await runtimeClient.devices.mfc.flowLogs<{ samples: MfcSample[] }>(
-          toBackendHistoryParams(address, finalParams)
-        );
+        const response = await runtimeClient.devices.mfc.flowLogs<{ samples: MfcSample[] }>({
+          address,
+          ...finalParams,
+        });
         const data = response.samples;
 
         const newMap = new Map(state.historyData);
@@ -668,9 +657,10 @@ export function useMfc(): [MfcState, MfcControls] {
         const entries = await Promise.all(
           addresses.map(async (address) => {
             try {
-              const response = await runtimeClient.devices.mfc.flowLogs<{ samples: MfcSample[] }>(
-                toBackendHistoryParams(address, finalParams)
-              );
+              const response = await runtimeClient.devices.mfc.flowLogs<{ samples: MfcSample[] }>({
+                address,
+                ...finalParams,
+              });
               return [address, response.samples] as const;
             } catch {
               return [address, [] as MfcSample[]] as const;
@@ -720,10 +710,6 @@ export function useMfc(): [MfcState, MfcControls] {
   }, [invalidateAsyncRequests]);
   const refresh = useCallback(async () => refreshDevices(), [refreshDevices]);
 
-  // 占位符函数（兼容性）
-  const updateDeviceStatus = useCallback((_address: number, _data: unknown) => { }, []);
-  const updateFlowData = useCallback((_address: number, _data: unknown) => { }, []);
-
   // ==================== 导出 ====================
 
   const controls: MfcControls = {
@@ -746,8 +732,6 @@ export function useMfc(): [MfcState, MfcControls] {
     reset,
     clearError,
     refresh,
-    updateDeviceStatus,
-    updateFlowData,
     clearLogs,
     loadCommandLogs,
     clearCommandLogs,

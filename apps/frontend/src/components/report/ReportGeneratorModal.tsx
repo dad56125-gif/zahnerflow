@@ -12,6 +12,7 @@ import { SplitPaneModal, SplitPaneModalItem } from '../shared/SplitPaneModal';
 import { DiagnosticExportButton } from '../diagnostics/DiagnosticExportButton';
 import { runtimeClient } from '../../runtimeClient';
 import { useCanvasStore } from '../../state/canvasStore';
+import { useAppStore } from '../../state/appStore';
 import { useWorkflowStore } from '../../state/currentWorkflowStore';
 import { buildReportData, formatDateTime, formatDuration } from './reportDataBuilder';
 import { WorkflowMapView } from './WorkflowMapView';
@@ -457,7 +458,7 @@ export const ReportGeneratorModal: React.FC<ReportGeneratorModalProps> = ({
       const workflowData = await runtimeClient.workflows.get<WorkflowDefinition>(wfId);
       if (!selectCanvasEditable(useExecutionStore.getState())) throw new Error('实验已启动，不能替换画布');
       const sourceNodes = workflowData.nodes || [];
-      const canvasNodes = workflowNodesForCanvas(sourceNodes);
+      const canvasNodes = workflowNodesForCanvas(sourceNodes) as import('@zahnerflow/types').WorkflowNode[];
       setNodes(canvasNodes);
       selectNode(null);
       setDraftWorkflowName(displayWorkflowName(workflowData.name));
@@ -480,7 +481,7 @@ export const ReportGeneratorModal: React.FC<ReportGeneratorModalProps> = ({
       await exportToPdf(reportData, reportRef.current);
     } catch (err) {
       console.error('PDF 导出失败:', err);
-      alert('PDF 导出失败，请重试');
+      useAppStore.getState().addNotification({ type: 'error', title: '导出失败', message: 'PDF 导出失败，请重试' });
     } finally {
       setIsExporting(false);
     }
@@ -494,7 +495,7 @@ export const ReportGeneratorModal: React.FC<ReportGeneratorModalProps> = ({
       exportToHtml(reportData, reportRef.current || undefined);
     } catch (err) {
       console.error('HTML 导出失败:', err);
-      alert('HTML 导出失败，请重试');
+      useAppStore.getState().addNotification({ type: 'error', title: '导出失败', message: 'HTML 导出失败，请重试' });
     } finally {
       setIsExporting(false);
     }

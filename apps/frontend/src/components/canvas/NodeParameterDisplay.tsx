@@ -4,6 +4,20 @@
  */
 
 import React from 'react';
+import { MEASUREMENT_PARAMETER_ALIASES } from '@zahnerflow/types';
+
+const getParam = (params: Record<string, unknown> | undefined, key: string): unknown => {
+    if (!params) return undefined;
+    const canonical = MEASUREMENT_PARAMETER_ALIASES[key] || key;
+    if (canonical in params) return params[canonical];
+    if (key in params) return params[key];
+    const alternate = Object.entries(MEASUREMENT_PARAMETER_ALIASES).find(([, target]) => target === canonical)?.[0];
+    return alternate ? params[alternate] : undefined;
+};
+
+const hasNumericParam = (value: unknown): boolean => (
+    value !== undefined && value !== null && value !== '' && Number.isFinite(Number(value))
+);
 
 // 参数显示配置类型
 interface ParamDisplayConfig {
@@ -48,8 +62,8 @@ const NODE_PARAM_CONFIG: Record<string, ParamDisplayConfig> = {
         key: 'targetTemperature',
         unit: '°C',
         format: (v) => {
-            const value = Number(v);
-            return Math.round(Number.isFinite(value) ? value : 25).toString();
+            if (!hasNumericParam(v)) return '未设置';
+            return Math.round(Number(v)).toString();
         }
     },
     change_gas_flow: {
@@ -57,8 +71,8 @@ const NODE_PARAM_CONFIG: Record<string, ParamDisplayConfig> = {
         key: 'targetFlowRate',
         unit: 'sccm',
         format: (v) => {
-            const num = typeof v === 'number' ? v : Number.parseFloat(String(v));
-            return isNaN(num) ? '0.0' : num.toFixed(1);
+            if (!hasNumericParam(v)) return '未设置';
+            return Number(v).toFixed(1);
         },
         secondary: {
             label: '',
@@ -69,24 +83,29 @@ const NODE_PARAM_CONFIG: Record<string, ParamDisplayConfig> = {
         label: '直流',
         key: 'eisCurrent',
         unit: '', // 单位由 format 函数动态决定
-        format: formatCurrent,
+        format: (v, params) => {
+            const enableDcBias = getParam(params, 'enableDcBias');
+            if (enableDcBias === false) return '0mA';
+            if (!hasNumericParam(v)) return '未设置';
+            return formatCurrent(v);
+        },
         secondary: {
             label: '扰动',
             key: 'eis_amplitude',
             unit: '', // 单位由 format 函数动态决定
-            format: formatCurrent
+            format: (v) => (hasNumericParam(v) ? formatCurrent(v) : '未设置')
         }
     },
     eis_potentiostatic: {
         label: '直流',
         key: 'eisPotential',
-        unit: 'V',
-        // 特殊处理：如果 enableDcBias 为 false 且 eisPotential 为 0，显示 OCV
+        unit: '',
         format: (v, params) => {
-            if (params && !params.enableDcBias && (v === 0 || v === undefined)) {
-                return 'OC';
+            if (!getParam(params, 'enableDcBias')) {
+                return 'OCV';
             }
-            return `${v || 0}`;
+            if (!hasNumericParam(v)) return '未设置';
+            return `${Number(v)}V`;
         },
         secondary: {
             label: '扰动',
@@ -159,13 +178,15 @@ const NODE_PARAM_CONFIG: Record<string, ParamDisplayConfig> = {
         format: (_v, params) => {
             if (!params) return '';
 
-            const startV = Number(params.start_voltage ?? 0);
-            const endV = Number(params.end_voltage ?? 0);
-            const startRef = String(params.startVoltageReference || 'absolute');
-            const endRef = String(params.endVoltageReference || 'absolute');
+            const rawStart = getParam(params, 'start_voltage');
+            const rawEnd = getParam(params, 'end_voltage');
+            const startRef = String(getParam(params, 'startVoltageReference') || 'absolute');
+            const endRef = String(getParam(params, 'endVoltageReference') || 'absolute');
 
             // 格式化单个电压值
-            const formatVoltage = (voltage: number, reference: string): string => {
+            const formatVoltage = (raw: unknown, reference: string): string => {
+                if (!hasNumericParam(raw)) return '未设置';
+                const voltage = Number(raw);
                 if (reference === 'ocv') {
                     if (voltage === 0) {
                         return 'OCV';
@@ -179,10 +200,7 @@ const NODE_PARAM_CONFIG: Record<string, ParamDisplayConfig> = {
                 }
             };
 
-            const startStr = formatVoltage(startV, startRef);
-            const endStr = formatVoltage(endV, endRef);
-
-            return `${startStr} → ${endStr}`;
+            return `${formatVoltage(rawStart, startRef)} → ${formatVoltage(rawEnd, endRef)}`;
         },
         secondary: {
             label: '时间',
@@ -198,10 +216,10 @@ const NODE_PARAM_CONFIG: Record<string, ParamDisplayConfig> = {
         format: (_v, params) => {
             if (!params) return '';
 
-            const startI = params.startCurrent ?? 0;
-            const endI = params.endCurrent ?? 0;
+            const startI = getParam(params, 'startCurrent');
+            const endI = getParam(params, 'endCurrent');
 
-            return `${formatCurrent(startI)} → ${formatCurrent(endI)}`;
+            return `${hasNumericParam(startI) ? formatCurrent(startI) : '未设置'} → ${hasNumericParam(endI) ? formatCurrent(endI) : '未设置'}`;
         },
         secondary: {
             label: '时间',
@@ -228,11 +246,12 @@ export const NodeParameterDisplay: React.FC<NodeParameterDisplayProps> = ({
         if (!cfg) return '';
         const formatted = cfg.format
             ? cfg.format(value, params)
-            : String(value ?? '');
+            : (value === undefined || value === null || value === '' ? '未设置' : String(value));
+        if (formatted === '未设置') return formatted;
         return cfg.unit ? `${formatted}${cfg.unit}` : formatted;
     };
 
-    const primaryValue = params[config.key];
+    const primaryValue = getParam(params, config.key);
 
     return (
         <div className="eis-parameters">
@@ -242,7 +261,7 @@ export const NodeParameterDisplay: React.FC<NodeParameterDisplayProps> = ({
             {config.secondary && (
                 <div className="eis-frequency">
                     {config.secondary.label ? '' : '('}
-                    {formatValue(params[config.secondary.key], config.secondary)}
+                    {formatValue(getParam(params, config.secondary.key), config.secondary)}
                     {!config.secondary.label && ')'}
                 </div>
             )}

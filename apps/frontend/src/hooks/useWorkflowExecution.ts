@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { WorkflowNode, WorkstationType, WorkflowValidationDetails, RunMetadataValidationResult } from '@zahnerflow/types';
 import { runtimeClient, type RuntimeError } from '../runtimeClient';
-import { useUser } from '../components/shared/userContextState';
+import { useUser } from '../state/userContextState';
 import { useAppStore } from '../state/appStore';
 import { useExecutionStore } from '../state/executionStateBridge';
 import { useWorkflowStore } from '../state/currentWorkflowStore';

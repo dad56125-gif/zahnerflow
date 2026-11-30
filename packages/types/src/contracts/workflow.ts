@@ -9,7 +9,7 @@ export interface WorkflowNode {
   /** 唯一标识 (如 node-1) */
   id: string;
   /** 节点类型 (如 eis_potentiostatic) */
-  type: string;
+  type: 'startup' | 'shutdown' | 'change_temperature' | 'change_gas_flow' | 'eis_potentiostatic' | 'eis_galvanostatic' | 'ocp_measurement' | 'chronoamperometry' | 'chronopotentiometry' | 'voltage_ramp' | 'current_ramp' | 'galvanostatic_switching' | 'potentiostatic_switching' | 'galvanostatic_step_ramp' | 'potentiostatic_step_ramp' | 'loop_start' | 'loop_end' | 'wait_delay' | 'scheduled_start' | 'workflow_block';
   /** 节点参数 (扁平化) */
   config?: Record<string, any>;
   /** 可选分组元数据，不参与节点参数 */
@@ -210,7 +210,7 @@ export interface ExecutionStartRequest {
   /** 工作流名称建议 */
   workflowName?: string | null;
   /** 工作站类型 */
-  workstationType?: string | null;
+  workstationType?: 'zahner-zennium' | null;
   /** 自动启动程序配置 */
   autoStartupConfig?: Record<string, any>;
   /** 本次执行的文件路径配置 */
@@ -234,7 +234,7 @@ export interface UnrolledWorkflowStep {
   /** 展开后节点 ID */
   nodeId: string;
   /** 展开后节点类型 */
-  nodeType: string;
+  nodeType: 'startup' | 'shutdown' | 'change_temperature' | 'change_gas_flow' | 'eis_potentiostatic' | 'eis_galvanostatic' | 'ocp_measurement' | 'chronoamperometry' | 'chronopotentiometry' | 'voltage_ramp' | 'current_ramp' | 'galvanostatic_switching' | 'potentiostatic_switching' | 'galvanostatic_step_ramp' | 'potentiostatic_step_ramp' | 'loop_start' | 'loop_end' | 'wait_delay' | 'scheduled_start' | 'workflow_block';
   /** 父工作流原始节点索引 */
   originalIndex: number;
   /** 节点在来源工作流中的索引 */
@@ -256,7 +256,7 @@ export interface UnrolledWorkflowStep {
   /** 高级节点父节点 ID */
   parentNodeId?: string | null;
   /** 高级节点父类型 */
-  parentNodeType?: string | null;
+  parentNodeType?: 'startup' | 'shutdown' | 'change_temperature' | 'change_gas_flow' | 'eis_potentiostatic' | 'eis_galvanostatic' | 'ocp_measurement' | 'chronoamperometry' | 'chronopotentiometry' | 'voltage_ramp' | 'current_ramp' | 'galvanostatic_switching' | 'potentiostatic_switching' | 'galvanostatic_step_ramp' | 'potentiostatic_step_ramp' | 'loop_start' | 'loop_end' | 'wait_delay' | 'scheduled_start' | 'workflow_block' | null;
   /** 高级节点内部步骤索引 */
   stepIndex?: number | null;
   /** 高级节点内部总步骤数 */
@@ -298,7 +298,7 @@ export interface ExecutionSnapshot {
   /** 执行用户 */
   ownerName?: string | null;
   /** 工作站类型 */
-  workstationType?: string | null;
+  workstationType?: 'zahner-zennium' | null;
   /** 正在执行的工作流节点 */
   nodes?: WorkflowNode[];
   /** 当前步骤 */
@@ -416,22 +416,59 @@ export interface EnrichedEisData {
 export type WorkstationType = 'zahner-zennium';
 
 /** 节点类型 */
-export type NodeType =
-  | 'startup' | 'shutdown'
-  | 'change_temperature' | 'change_gas_flow'
-  | 'eis_potentiostatic' | 'eis_galvanostatic'
-  | 'ocp_measurement'
-  | 'chronoamperometry' | 'chronopotentiometry'
-  | 'voltage_ramp' | 'current_ramp'
-  | 'galvanostatic_switching' | 'potentiostatic_switching'
-  | 'galvanostatic_step_ramp' | 'potentiostatic_step_ramp'
-  | 'loop_start' | 'loop_end' | 'wait_delay' | 'scheduled_start' | 'workflow_block';
+export type NodeType = 'startup' | 'shutdown' | 'change_temperature' | 'change_gas_flow' | 'eis_potentiostatic' | 'eis_galvanostatic' | 'ocp_measurement' | 'chronoamperometry' | 'chronopotentiometry' | 'voltage_ramp' | 'current_ramp' | 'galvanostatic_switching' | 'potentiostatic_switching' | 'galvanostatic_step_ramp' | 'potentiostatic_step_ramp' | 'loop_start' | 'loop_end' | 'wait_delay' | 'scheduled_start' | 'workflow_block';
 
 /** 节点分类 */
 export type NodeCategory = 'device' | 'basic_measurement' | 'advanced_measurement' | 'flow_control';
 
 /** 执行阶段 */
 export type ExecutionPhase = 'idle' | 'running' | 'paused' | 'cancelling' | 'completed' | 'failed' | 'cancelled';
+
+/** 执行阶段语义规范（唯一权威源：apps/shared/contracts/workflow.py） */
+export const EXECUTION_PHASE_SPECS = {
+  "idle": {
+    "group": "idle",
+    "allowedCommands": [
+      "start"
+    ]
+  },
+  "running": {
+    "group": "active",
+    "allowedCommands": [
+      "pause",
+      "cancel"
+    ]
+  },
+  "paused": {
+    "group": "active",
+    "allowedCommands": [
+      "resume",
+      "cancel"
+    ]
+  },
+  "cancelling": {
+    "group": "active",
+    "allowedCommands": []
+  },
+  "completed": {
+    "group": "terminal",
+    "allowedCommands": [
+      "reset"
+    ]
+  },
+  "failed": {
+    "group": "terminal",
+    "allowedCommands": [
+      "reset"
+    ]
+  },
+  "cancelled": {
+    "group": "terminal",
+    "allowedCommands": [
+      "reset"
+    ]
+  }
+} as const;
 
 /** 节点状态 */
 export type NodeStatus = ExecutionPhase;

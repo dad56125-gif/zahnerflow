@@ -2,7 +2,7 @@
 
 import sqlite3
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 TABLES: dict[str, tuple[str, ...]] = {
     'workflows': (
@@ -91,12 +91,6 @@ TABLES: dict[str, tuple[str, ...]] = {
         'metadata TEXT',
         'created_at TEXT',
     ),
-    'hooks': (
-        'id TEXT PRIMARY KEY',
-        'name TEXT',
-        'enabled INTEGER',
-        'rule_json TEXT',
-    ),
     'files': (
         'id TEXT PRIMARY KEY',
         'user TEXT',
@@ -136,17 +130,6 @@ TABLES: dict[str, tuple[str, ...]] = {
         'segment_time REAL',
         'segment_time_set REAL',
     ),
-    'furnace_events': (
-        'timestamp INTEGER PRIMARY KEY',
-        'status_code INTEGER',
-        'segment INTEGER',
-        'segment_time_set REAL',
-    ),
-    'furnace_metrics_archive': (
-        'timestamp INTEGER PRIMARY KEY',
-        'pv REAL',
-        'tier INTEGER DEFAULT 1',
-    ),
     'mfc_samples': (
         'timestamp INTEGER',
         'address INTEGER NOT NULL',
@@ -173,7 +156,7 @@ TABLES: dict[str, tuple[str, ...]] = {
 }
 
 SCHEMA_OBJECTS = (
-    'CREATE VIEW IF NOT EXISTS furnace_history_view AS\n            SELECT timestamp, pv, sv, mv, status_code, segment, segment_time, segment_time_set, 0 as tier\n            FROM furnace_metrics_recent\n            UNION ALL\n            SELECT timestamp, pv, NULL, NULL, NULL, NULL, NULL, NULL, tier\n            FROM furnace_metrics_archive',
+    'CREATE VIEW IF NOT EXISTS furnace_history_view AS\n            SELECT timestamp, pv, sv, mv, status_code, segment, segment_time, segment_time_set, 0 as tier\n            FROM furnace_metrics_recent',
     'CREATE INDEX IF NOT EXISTS idx_executions_workflow_id ON executions(workflow_id)',
     'CREATE INDEX IF NOT EXISTS idx_execution_steps_execution_id ON execution_steps(execution_id)',
     'CREATE UNIQUE INDEX IF NOT EXISTS idx_execution_steps_identity ON execution_steps(execution_id, unrolled_index)',
@@ -183,7 +166,6 @@ SCHEMA_OBJECTS = (
     'CREATE INDEX IF NOT EXISTS idx_execution_artifacts_execution_id ON execution_artifacts(execution_id)',
     'CREATE INDEX IF NOT EXISTS idx_execution_warnings_execution_id ON execution_warnings(execution_id)',
     'CREATE INDEX IF NOT EXISTS idx_furnace_recent_time ON furnace_metrics_recent(timestamp)',
-    'CREATE INDEX IF NOT EXISTS idx_furnace_events_time ON furnace_events(timestamp)',
     'CREATE INDEX IF NOT EXISTS idx_mfc_samples_time_address ON mfc_samples(timestamp, address)',
     'CREATE INDEX IF NOT EXISTS idx_device_runtime_events_device_time ON device_runtime_events(device, occurred_at)',
     'CREATE INDEX IF NOT EXISTS idx_workflows_fingerprint ON workflows(fingerprint)',
@@ -191,7 +173,7 @@ SCHEMA_OBJECTS = (
 
 
 def migrate(connection: sqlite3.Connection) -> int:
-    """在一个事务中从未版本化数据库升级；拒绝以旧应用打开未来结构。"""
+    """在一个事务中迁移数据库结构；升级不改写历史实验数据。"""
     version = connection.execute("PRAGMA user_version").fetchone()[0]
     if version > SCHEMA_VERSION:
         raise RuntimeError(f"数据库版本 {version} 高于应用支持的 {SCHEMA_VERSION}")
@@ -199,6 +181,12 @@ def migrate(connection: sqlite3.Connection) -> int:
         return version
     connection.execute("BEGIN IMMEDIATE")
     try:
+        if version < 2:
+            connection.execute("DROP VIEW IF EXISTS furnace_history_view")
+            connection.execute("DROP INDEX IF EXISTS idx_furnace_events_time")
+            connection.execute("DROP TABLE IF EXISTS hooks")
+            connection.execute("DROP TABLE IF EXISTS furnace_events")
+            connection.execute("DROP TABLE IF EXISTS furnace_metrics_archive")
         for table, definitions in TABLES.items():
             connection.execute(f"CREATE TABLE IF NOT EXISTS {table} ({', '.join(definitions)})")
             columns = {row[1] for row in connection.execute(f"PRAGMA table_info({table})")}

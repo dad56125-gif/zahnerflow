@@ -325,7 +325,7 @@ class AdvancedNodeSink:
         sink 自己算出的文件名上，保证同一父执行稳定、不同执行不重名。
         """
 
-        base = logic._prepare_output_path(self.params, _output_measurement_type(self.parent_node_type))
+        base = logic.prepare_output_path(self.params, _output_measurement_type(self.parent_node_type))
         stem, suffix = os.path.splitext(base)
         identity = f"{self.execution_id or 'exec'}__{self.unrolled_index if self.unrolled_index is not None else 'u'}"
         return f"{stem}__{_INVALID_FILENAME_CHARS.sub('_', identity)}{suffix}"

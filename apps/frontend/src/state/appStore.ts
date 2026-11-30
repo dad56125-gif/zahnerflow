@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { devtools, persist, createJSONStorage } from 'zustand/middleware';
 import { appStorage } from '../tutorialEnvironment';
-import { WORKFLOW_NOTIFICATION } from '../eventContracts';
+import { WORKFLOW_NOTIFICATION } from '@zahnerflow/types';
 import type { NotificationMessage } from '@zahnerflow/types';
 import { runtimeSocket } from '../runtimeClient';
 

@@ -4,6 +4,7 @@ import type { FurnaceState, FurnaceControls } from '../../modules/furnace/useFur
 import { calculateDisplayedRuntimeSeconds } from '../../modules/furnace/runtimeDisplay';
 import { SpacedCjkText } from '../common/SpacedCjkText';
 import { FurnaceErrorBanner } from './FurnaceErrorBanner';
+import { useAppStore } from '../../state/appStore';
 import {
   FURNACE_PROGRAM_SEGMENT_COUNT,
   isFurnaceTransientSegment,
@@ -87,10 +88,18 @@ export const StatusPanel: React.FC<StatusPanelProps> = ({ furnaceState, furnaceC
                 const succeeded = await furnaceControls.set_segment(segment);
                 if (!succeeded) return;
               } catch (error) {
-                alert(`设置程序段失败: ${error instanceof Error ? error.message : '未知错误'}`);
+                useAppStore.getState().addNotification({
+                  type: 'error',
+                  title: '设置程序段失败',
+                  message: error instanceof Error ? error.message : '未知错误',
+                });
               }
             } else {
-              alert(`程序段号必须在1-${FURNACE_PROGRAM_SEGMENT_COUNT}之间（后三段保留给点变温节点）`);
+              useAppStore.getState().addNotification({
+                type: 'warning',
+                title: '程序段号无效',
+                message: `程序段号必须在1-${FURNACE_PROGRAM_SEGMENT_COUNT}之间（后三段保留给点变温节点）`,
+              });
             }
           }}
           disabled={
