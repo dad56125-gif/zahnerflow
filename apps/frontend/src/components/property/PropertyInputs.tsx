@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Dropdown } from '../shared/Dropdown';
 import type { DropdownPosition } from '../shared/dropdownPosition';
 import { getParameterEnumLabel, getParameterPlaceholder, enumValues } from './propertyConfig';
@@ -60,14 +60,10 @@ interface BaseInputProps {
   disabled?: boolean;
 }
 
-// --- 标准输入组件 ---
-// ✅ 使用本地 state 暂存输入，只在 onBlur 时更新 store
-export const StandardInput: React.FC<BaseInputProps & { type?: 'text' | 'number' }> = ({
-  paramKey, value, defaultValue, onChange, type = 'text', disabled
-}) => {
-  const externalValue = toInputValue(value);
+const useBufferedInput = (externalValue: string | number) => {
   const [localValue, setLocalValue] = useState(externalValue);
   const [isFocused, setIsFocused] = useState(false);
+  const cancelOnBlurRef = useRef(false);
 
   // 外部值变化时同步（仅在未聚焦时）
   useEffect(() => {
@@ -75,6 +71,41 @@ export const StandardInput: React.FC<BaseInputProps & { type?: 'text' | 'number'
       setLocalValue(externalValue);
     }
   }, [externalValue, isFocused]);
+
+  const handleFocus = () => {
+    cancelOnBlurRef.current = false;
+    setIsFocused(true);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      e.currentTarget.blur();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      cancelOnBlurRef.current = true;
+      setLocalValue(externalValue);
+      e.currentTarget.blur();
+    }
+  };
+
+  const consumeBlurCancel = () => {
+    setIsFocused(false);
+    if (!cancelOnBlurRef.current) return false;
+    cancelOnBlurRef.current = false;
+    return true;
+  };
+
+  return { localValue, setLocalValue, handleFocus, handleKeyDown, consumeBlurCancel };
+};
+
+// --- 标准输入组件 ---
+// ✅ 使用本地 state 暂存输入，失焦或按 Enter 时更新 store
+export const StandardInput: React.FC<BaseInputProps & { type?: 'text' | 'number' }> = ({
+  paramKey, value, defaultValue, onChange, type = 'text', disabled
+}) => {
+  const externalValue = toInputValue(value);
+  const { localValue, setLocalValue, handleFocus, handleKeyDown, consumeBlurCancel } = useBufferedInput(externalValue);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (type === 'number') {
@@ -86,12 +117,8 @@ export const StandardInput: React.FC<BaseInputProps & { type?: 'text' | 'number'
     }
   };
 
-  const handleFocus = () => {
-    setIsFocused(true);
-  };
-
   const handleBlur = (e: React.FocusEvent<HTMLInputElement>) => {
-    setIsFocused(false);
+    if (consumeBlurCancel()) return;
     if (type === 'number') {
       if (!e.target.value.trim()) {
         onChange(paramKey, '');
@@ -114,6 +141,7 @@ export const StandardInput: React.FC<BaseInputProps & { type?: 'text' | 'number'
       onChange={handleChange}
       onFocus={handleFocus}
       onBlur={handleBlur}
+      onKeyDown={handleKeyDown}
       className="input"
       placeholder={getParameterPlaceholder(paramKey)}
       disabled={disabled}
@@ -189,19 +217,11 @@ export const EnumInput: React.FC<BaseInputProps & { options?: string[] }> = ({
 };
 
 // --- Temperature 专用组件 (简化版) ---
-// ✅ 统一使用本地 state，只在 onBlur 时更新 store
+// ✅ 统一使用本地 state，失焦或按 Enter 时更新 store
 export const TemperatureInput: React.FC<BaseInputProps> = (props) => {
   const { paramKey, value, defaultValue, onChange, disabled } = props;
   const externalValue = toInputValue(paramKey === 'targetTemperature' ? value : value === undefined ? defaultValue : value);
-  const [localValue, setLocalValue] = useState(externalValue);
-  const [isFocused, setIsFocused] = useState(false);
-
-  // 外部值变化时同步（仅在未聚焦时）
-  useEffect(() => {
-    if (!isFocused) {
-      setLocalValue(externalValue);
-    }
-  }, [externalValue, isFocused]);
+  const { localValue, setLocalValue, handleFocus, handleKeyDown, consumeBlurCancel } = useBufferedInput(externalValue);
 
   // 只读属性
   if (['currentTemperature', 'calculatedDuration', 'tolerance', 'stabilizationTime'].includes(paramKey)) {
@@ -232,9 +252,10 @@ export const TemperatureInput: React.FC<BaseInputProps> = (props) => {
             setLocalValue(val);
           }
         }}
-        onFocus={() => setIsFocused(true)}
+        onFocus={handleFocus}
+        onKeyDown={handleKeyDown}
         onBlur={(e) => {
-          setIsFocused(false);
+          if (consumeBlurCancel()) return;
           if (disabled) return;
           if (!e.target.value.trim()) { onChange(paramKey, ''); setLocalValue(''); return; }
           const numValue = parseNumericInput(e.target.value, Number(defaultValue));
@@ -269,9 +290,10 @@ export const TemperatureInput: React.FC<BaseInputProps> = (props) => {
             setLocalValue(val);
           }
         }}
-        onFocus={() => setIsFocused(true)}
+        onFocus={handleFocus}
+        onKeyDown={handleKeyDown}
         onBlur={(e) => {
-          setIsFocused(false);
+          if (consumeBlurCancel()) return;
           if (disabled) return;
           if (!e.target.value.trim()) { onChange(paramKey, ''); setLocalValue(''); return; }
           const numValue = parseNumericInput(e.target.value, Number(defaultValue));
@@ -293,7 +315,7 @@ export const TemperatureInput: React.FC<BaseInputProps> = (props) => {
 };
 
 // --- MFC 专用组件 (简化版) ---
-// ✅ 统一使用本地 state，只在 onBlur 时更新 store
+// ✅ 统一使用本地 state，失焦或按 Enter 时更新 store
 export const GasFlowInput: React.FC<BaseInputProps & { availableDevices: MfcDeviceInfo[]; selectedDevice?: MfcDeviceInfo }> = (props) => {
   const { paramKey, availableDevices, selectedDevice: configuredDevice, value, defaultValue, onChange, dropdownState, disabled } = props;
   const scannedValues: Record<string, NodeParameterValue | undefined> = {
@@ -303,15 +325,7 @@ export const GasFlowInput: React.FC<BaseInputProps & { availableDevices: MfcDevi
   };
   const externalValue = toInputValue(paramKey in scannedValues ? scannedValues[paramKey]
     : ['deviceSelection', 'targetFlowRate'].includes(paramKey) ? value : value === undefined ? defaultValue : value);
-  const [localValue, setLocalValue] = useState(externalValue);
-  const [isFocused, setIsFocused] = useState(false);
-
-  // 外部值变化时同步（仅在未聚焦时）
-  useEffect(() => {
-    if (!isFocused) {
-      setLocalValue(externalValue);
-    }
-  }, [externalValue, isFocused]);
+  const { localValue, setLocalValue, handleFocus, handleKeyDown, consumeBlurCancel } = useBufferedInput(externalValue);
 
   if (paramKey === 'deviceSelection') {
     const dropdownId = 'mfc-device-selection';
@@ -390,9 +404,10 @@ export const GasFlowInput: React.FC<BaseInputProps & { availableDevices: MfcDevi
             setLocalValue(val);
           }
         }}
-        onFocus={() => setIsFocused(true)}
+        onFocus={handleFocus}
+        onKeyDown={handleKeyDown}
         onBlur={(e) => {
-          setIsFocused(false);
+          if (consumeBlurCancel()) return;
           if (disabled) return;
           if (!e.target.value.trim()) { onChange(paramKey, ''); setLocalValue(''); return; }
           const numValue = parseNumericInput(e.target.value, Number(defaultValue));

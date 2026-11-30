@@ -462,12 +462,27 @@ export const RightPanel = React.forwardRef<HTMLDivElement, RightPanelProps>(
       );
     };
 
-    // 参数更新逻辑：直接操作 config 对象
+    const syncAliasAndCanonical = (
+      config: NodeParameters,
+      key: string,
+      value: NodeParameterValue | undefined
+    ): NodeParameters => {
+      const nextConfig: NodeParameters = { ...config, [key]: value };
+      const canonical = MEASUREMENT_PARAMETER_ALIASES[key] || key;
+      if (canonical !== key && canonical in nextConfig) {
+        nextConfig[canonical] = value;
+      }
+      for (const [alias, target] of Object.entries(MEASUREMENT_PARAMETER_ALIASES)) {
+        if (target === canonical && alias in nextConfig) {
+          nextConfig[alias] = value;
+        }
+      }
+      return nextConfig;
+    };
+
+    // 参数更新逻辑：直接操作 config 对象，并同步已存在的规范字段与别名
     const handleParamChange = (key: string, value: NodeParameterValue | undefined) => {
       const currentConfig = { ...node.config };
-      for (const [alias, canonical] of Object.entries(MEASUREMENT_PARAMETER_ALIASES)) {
-        if (canonical in currentConfig) currentConfig[alias] = currentConfig[canonical];
-      }
 
       if (key === 'deviceSelection' && node.type === 'change_gas_flow') {
         const [address, gasType] = (value as string).split(':');
@@ -482,46 +497,48 @@ export const RightPanel = React.forwardRef<HTMLDivElement, RightPanelProps>(
       } else if (key === 'check_battery_health' && node.type === 'ocp_measurement') {
         // ✅ OCV 模式切换逻辑：开启时固定参数，关闭时恢复默认
         const isHealth = value === true || value === 'true';
-        updateNodeConfig(node.id, {
-          ...currentConfig,
-          check_battery_health: isHealth,
-          measurementDuration: isHealth ? 30 : 60,
-          samplingInterval: 1
-        });
+        let nextConfig = syncAliasAndCanonical(currentConfig, 'check_battery_health', isHealth);
+        nextConfig = syncAliasAndCanonical(nextConfig, 'measurementDuration', isHealth ? 30 : 60);
+        nextConfig = syncAliasAndCanonical(nextConfig, 'samplingInterval', 1);
+        updateNodeConfig(node.id, nextConfig);
       } else if (
         (node.type === 'eis_potentiostatic' || node.type === 'eis_galvanostatic') &&
         key === 'eisScanDirection'
       ) {
-        const newConfig: NodeParameters = { ...currentConfig, eisScanDirection: value };
-        newConfig.eisStartFrequency = value === 'START_TO_MAX'
-          ? Number(newConfig.eisLowerFrequency)
-          : Number(newConfig.eisUpperFrequency);
-        updateNodeConfig(node.id, newConfig);
+        let nextConfig = syncAliasAndCanonical(currentConfig, 'eisScanDirection', value);
+        const startFreq = value === 'START_TO_MAX'
+          ? Number(nextConfig.eis_lower_frequency ?? nextConfig.eisLowerFrequency)
+          : Number(nextConfig.eis_upper_frequency ?? nextConfig.eisUpperFrequency);
+        nextConfig = syncAliasAndCanonical(nextConfig, 'eisStartFrequency', startFreq);
+        updateNodeConfig(node.id, nextConfig);
       } else if (
         (node.type === 'eis_potentiostatic' || node.type === 'eis_galvanostatic') &&
         ['eisUpperFrequency', 'eisLowerFrequency'].includes(key)
       ) {
         // 单程扫描方向决定起始端点：向最高频扫时从低频限制开始，反之从高频限制开始。
         if (value === '' || value == null) {
-          updateNodeConfig(node.id, { ...currentConfig, [key]: value });
+          updateNodeConfig(node.id, syncAliasAndCanonical(currentConfig, key, value));
           return;
         }
         const newValue = Number(value);
-        const newConfig: NodeParameters = { ...currentConfig, [key]: newValue };
+        let nextConfig = syncAliasAndCanonical(currentConfig, key, newValue);
 
         if (key === 'eisUpperFrequency') {
-          newConfig.eisLowerFrequency = Math.min(Number(newConfig.eisLowerFrequency), newValue);
+          const lowerFreq = Number(nextConfig.eis_lower_frequency ?? nextConfig.eisLowerFrequency);
+          nextConfig = syncAliasAndCanonical(nextConfig, 'eisLowerFrequency', Math.min(lowerFreq, newValue));
         } else {
-          newConfig.eisUpperFrequency = Math.max(Number(newConfig.eisUpperFrequency), newValue);
+          const upperFreq = Number(nextConfig.eis_upper_frequency ?? nextConfig.eisUpperFrequency);
+          nextConfig = syncAliasAndCanonical(nextConfig, 'eisUpperFrequency', Math.max(upperFreq, newValue));
         }
-        const direction = newConfig.eisScanDirection || 'START_TO_MAX';
-        newConfig.eisScanDirection = direction;
-        newConfig.eisStartFrequency = direction === 'START_TO_MAX'
-          ? Number(newConfig.eisLowerFrequency)
-          : Number(newConfig.eisUpperFrequency);
-        updateNodeConfig(node.id, newConfig);
+        const direction = nextConfig.eis_scan_direction || nextConfig.eisScanDirection || 'START_TO_MAX';
+        nextConfig = syncAliasAndCanonical(nextConfig, 'eisScanDirection', direction);
+        const startFreq = direction === 'START_TO_MAX'
+          ? Number(nextConfig.eis_lower_frequency ?? nextConfig.eisLowerFrequency)
+          : Number(nextConfig.eis_upper_frequency ?? nextConfig.eisUpperFrequency);
+        nextConfig = syncAliasAndCanonical(nextConfig, 'eisStartFrequency', startFreq);
+        updateNodeConfig(node.id, nextConfig);
       } else {
-        updateNodeConfig(node.id, { ...currentConfig, [key]: value });
+        updateNodeConfig(node.id, syncAliasAndCanonical(currentConfig, key, value));
       }
     };
 
