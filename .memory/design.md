@@ -404,6 +404,8 @@ Furnace 程序显示：公开程序段使用按段号递增的 DOM 顺序，在�
 
 归属文件：`apps/zahnerflow_cli/`、`apps/python_backend/routers/runtime_api.py`、`apps/shared/contracts/workflow.py`、`apps/frontend/src/state/executionStateBridge.ts`、`doc/guides/cli-agent.md`。
 
+CLI 运行文件已指定的项目或样品被命令行改名时，清除文件内绑定的电极面积。沿用同名信息或只补齐空缺名称时，保留文件提供的面积。
+
 允许变化：增加已实现能力的 CLI 命令或更精确的节点参数模型；必须先同步后端契约和发现输出。
 
 禁止事项：禁止 CLI 打开另一份 SQLite、另起设备服务或自行展开计划；禁止把通用 config 对象 Schema 宣称为完整设备参数规范。

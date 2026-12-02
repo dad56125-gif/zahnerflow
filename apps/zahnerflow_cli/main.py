@@ -148,10 +148,13 @@ def dispatch(client, args):
         if args.project is not None or args.sample is not None:
             if not isinstance(body.get("pathConfig", {}), dict):
                 raise CommandError("INVALID_INPUT", "pathConfig must be an object", exit_code=2)
-            body.setdefault("pathConfig", {})
+            path_config = body.setdefault("pathConfig", {})
             for key, value in (("projectName", args.project), ("individualName", args.sample)):
                 if value is not None:
-                    body["pathConfig"][key] = value
+                    original = path_config.get(key)
+                    if isinstance(original, str) and original.strip() and original.strip() != value.strip():
+                        path_config.pop("electrodeAreaCm2", None)
+                    path_config[key] = value
         if args.from_step is not None:
             body["startFromUnrolledIndex"] = args.from_step
         if args.force_missing_metadata:

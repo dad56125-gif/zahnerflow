@@ -17,9 +17,14 @@ class CommandError(Exception):
 
 class RuntimeClient:
     def __init__(self, base_url: str, timeout: float = 10):
-        parts = urlsplit(base_url)
+        invalid_url = "Runtime URL must be an http(s) origin, for example http://127.0.0.1:3001"
+        try:
+            parts = urlsplit(base_url)
+            _ = parts.port  # urllib validates the port on access.
+        except ValueError as error:
+            raise CommandError("INVALID_URL", invalid_url, exit_code=2) from error
         if parts.scheme not in {"http", "https"} or not parts.hostname or parts.query or parts.fragment or parts.username or parts.password or parts.path not in {"", "/"}:
-            raise CommandError("INVALID_URL", "Runtime URL must be an http(s) origin, for example http://127.0.0.1:3001", exit_code=2)
+            raise CommandError("INVALID_URL", invalid_url, exit_code=2)
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
 

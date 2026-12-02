@@ -27,6 +27,8 @@ uv run zahnerflow status
 | 4 | 网络/响应错误，或等待终态超时 |
 | 130 | 中断客户端；不会自动取消后端实验 |
 
+`--url` 中的 IPv6 方括号不完整或端口无效时，CLI 返回 `INVALID_URL` 和退出码 2。
+
 ## 从发现到执行
 
 ```powershell
@@ -77,6 +79,8 @@ uv run zahnerflow report exec_...
 ```
 
 不传执行 ID 时，控制命令先读取当前 ID，再用该 ID 发出命令；后端拒绝陈旧 ID。终态必须显式 `reset` 后才能新开实验。暂停阻止进入下一步骤，不会冻结正在进行的测量或当前等待计时；取消是协作式的，EIS 等不可中断步骤完成当前测量后才响应。
+
+`run --file` 复用实验文件时，电极面积属于文件中指定的项目和样品。用 `--project` 或 `--sample` 换成其他项目或样品后，旧面积应清空；要用新面积，请在同一文件中填写新项目、样品及 `pathConfig.electrodeAreaCm2`。
 
 `watch` 首次遇到执行后固定该 ID，因此后续 reset/新执行不会让观察对象悄悄变更。`--until-terminal` 的超时不会取消实验。
 
