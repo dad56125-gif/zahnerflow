@@ -50,7 +50,7 @@
 
 ## [桌面-Electron壳]
 
-当前规则：Electron 主进程创建无系统边框 `BrowserWindow`，在开发模式加载 Vite 地址，在打包模式加载前端静态文件。主进程负责启动后端进程、停止后端进程、选择目录、返回运行时基础地址和转发窗口控制状态。桌面端持久化目录固定为 `app.getPath('appData')/ZahnerFlow/data`，由 Electron 唯一决定并通过 `ZAHNERFLOW_DATA_DIR` 绝对路径传给 Python；应用首次启动时先等待 `/health` 确认后端报告的实际目录一致，再创建窗口。仅当目标数据目录不存在时，现有迁移逻辑会从含 app.db 的旧 backend-data 目录复制数据并保留来源。退出时主进程调用子进程 kill；这不保证强制终止时 Python 生命周期清理或设备停止已完成。窗口启用 contextIsolation、禁用 nodeIntegration，但 sandbox 为 false。
+当前规则：Electron 主进程创建无系统边框 `BrowserWindow`，在开发模式加载 Vite 地址，在打包模式加载前端静态文件。主进程负责启动后端进程、停止后端进程、选择目录、返回运行时基础地址和转发窗口控制状态。桌面端持久化目录固定为 `app.getPath('appData')/ZahnerFlow/data`，Electron 创建目录后将其真实绝对路径通过 `ZAHNERFLOW_DATA_DIR` 传给 Python。应用首次启动时先等待 `/health` 确认后端报告的实际目录一致，再创建首窗；首窗加载后才注册应用激活时的窗口重建。仅当目标数据目录不存在时，现有迁移逻辑会从含 app.db 的旧 backend-data 目录复制数据并保留来源。Windows 开发模式退出时主进程终止本次 uv 和 Python 子进程树；安装版及其他平台向本次后端子进程发送终止信号；这不保证强制终止时 Python 生命周期清理或设备停止已完成。窗口启用 contextIsolation、禁用 nodeIntegration，但 sandbox 为 false。
 
 归属文件：`packages/types/src/index.ts` 定义桌面桥类型，`apps/desktop/src/preload.cts` 实现桥，`apps/frontend/src/desktopBridge.ts` 声明前端窗口类型，`apps/desktop/src/main.ts` 处理主进程调用。
 
@@ -156,7 +156,7 @@ Furnace 业务时间由后端生命周期事件累计：开始/恢复设置 `cur
 
 当前规则：AI-518P 真机有 30 个硬件程序段。用户程序、程序编辑器、预设和公开 program API 只能读取、写入或手动跳转到 1-27 段；28-30 段是 `change_temperature` 的内部 scratch 区，用 28 段当前温度、29/30 段目标温度把段程序转换为直接点变温。点变温写入 `0x50`、`0x52`、`0x54` 时必须使用设备的 0.1℃ 原始单位，写入 `0x51` 的程序段时间必须只由 `|当前温度-目标温度| / 设定速率` 计算，不得使用 ETA 或实测等待时间反向改变程序速率。点变温从第 28 段启动；状态读取仍可报告 1-30，以便界面显示当前处于点变温保留段。
 
-校验规则：用户程序段号为 1-27，温度为 25-1100℃，时间为 `-121`、`0` 或 `1-9999` 的整数；后端 domain 校验是公开写入和预设持久化的最终边界。
+校验规则：用户程序段号为 1-27，温度为 25-1100℃，时间为 `-121`、`0` 或 `1-9999` 的整数。前端编辑器保留正在键入的文本，在失焦或按 Enter 时提示单项错误，写入或保存前按设备 0.1℃ 精度校验所有已填写的段。确认设备写入使用校验时的数值。后端 domain 校验继续负责公开写入和预设持久化。
 
 归属文件：`apps/python_backend/devices/furnace/limits.py`、`apps/python_backend/runtime/device_manager.py`、`apps/python_backend/runtime/node_executors.py`、`apps/python_backend/runtime/temperature_control.py`、`apps/python_backend/device_data_service.py`、`apps/python_backend/routers/devices.py`、`apps/shared/contracts/furnace.py`、`apps/frontend/src/modules/furnace/temperatureLimits.ts`、Furnace 程序与状态组件。
 
@@ -236,7 +236,7 @@ Furnace 总时间显示只做前端派生：运行中显示 `accumulatedRunSecon
 
 当前规则：`loop_unroller` 负责展开机制，`ExecutionPlanner` 负责把节点解析、展开、自动测量边界、ETA、时间线和起点校验组合成唯一后端计划。循环上下文统一为结构化 `IterationPathEntry[]`，循环展开路径和 `loopiteration_start` 事件中的 `iteration` 均是从 1 开始的业务序号，前端必须直接显示，不得再次加一。执行快照持久携带当前 `loopProgress`，节点计时携带对应 `iterationPath`，因此刷新或错过增量事件后仍能恢复当前循环的节点状态。流数据和 EIS 缓存使用 `executionId -> 原节点索引 -> 结构化 iteration key`，不能用可截断字符串或当前快照猜测数据所属迭代。进度、ETA 和报告明细都以该计划及其后续执行事实为准。ETA 只用于显示，不控制执行。
 
-展开浏览规则：`UnrollViewModal` 通过 `runtimeClient` 读取 `/unroll-preview`，`unrollViewModel` 只把后端原序列适配为 Finder 式分栏树，不重新展开、排序或编号。根列显示当前执行结构；选择循环或高级节点后在右侧追加子列，选择最终步骤后最右侧追加详情与启动操作。循环和高级节点分组必须显示其成员覆盖的真实步骤号范围，不能因收起而造成序号视觉断档。工作流块在后端计划中已被展开，Finder 导航不得再把它收起成块或增加一列；其真实子步骤直接进入所在循环或根层级，`blockPath` 只保留给详情来源。循环组身份由完整迭代路径确定，不把工作流块路径拼入已激活的外层循环，连续 occurrence 继续隔离重复引用。改变左侧选择会替换其后的路径；窄屏保留横向分栏并自动滚到新列或详情，不回退为另一套上下布局。完整计划中的自动 `startup` / `shutdown` 保留为可以检查但不能手动启动的系统边界，并在展示上归入最近的真实步骤结构；普通步骤继续使用真实 `unrolledIndex` 作为选择和启动身份。界面不提供搜索，只保留按真实步骤编号定位并恢复完整分栏路径。外层、标题、主体、关闭按钮和背景使用共享 modal 样式，Finder 只维护内部导航布局。`useUnrollPreview` 丢弃过期响应。启动回调显式返回结果，modal 只有在后端启动成功后关闭；缺少运行信息或启动失败时保留所选起点供再次确认。
+展开浏览规则：`UnrollViewModal` 通过 `runtimeClient` 读取 `/unroll-preview`，`unrollViewModel` 只把后端原序列适配为 Finder 式分栏树，不重新展开、排序或编号。根列显示当前执行结构；选择循环或高级节点后在右侧追加子列，选择最终步骤后最右侧追加详情与启动操作。循环和高级节点分组必须显示其成员覆盖的真实步骤号范围，不能因收起而造成序号视觉断档。工作流块在后端计划中已被展开，Finder 导航不得再把它收起成块或增加一列；其子步骤进入所在循环或根层级。后端在块来源记录 `outerLoopDepth`：进入该块时已激活的循环跨块连续，块内的循环按块实例区分。旧记录缺少该字段时沿用迭代路径分组。改变左侧选择会替换其后的路径；窄屏保留横向分栏并自动滚到新列或详情，不回退为另一套上下布局。后端完整计划保留启动和收尾边界，界面仅展示可选工步；只含边界时说明没有可选起点。普通步骤以真实 `unrolledIndex` 选择和启动，编号保留隐藏边界形成的间隔。外层、标题、主体、关闭按钮和背景使用共享 modal 样式，Finder 只维护内部导航布局。`useUnrollPreview` 丢弃过期响应。启动回调显式返回结果，modal 只有在后端启动成功后关闭；缺少运行信息或启动失败时保留所选起点供再次确认。
 
 时间线规则：计划中的 `timeline.steps` 与 `eta.estimatedTotalSeconds` 来自同一次 `estimate_workflow` 计算。运行时复制计划时间线并在每个实际步骤开始或结束后更新快照；它可以依据执行事实修正剩余显示，但不得为了显示而再次展开工作流或另算一套步骤总数。
 
@@ -324,7 +324,7 @@ Furnace ETA 规则：点变温的程序段时间与节点 ETA 是两个独立事
 
 Furnace 程序显示：公开程序段使用按段号递增的 DOM 顺序，在响应式网格中按行从左到右显示 C01/t01、C02/t02 等对应段；不同列数不改变段号与寄存器、保存数据的绑定。
 
-当前规则：执行 phase 语义由 `apps/shared/contracts/workflow.py`（`EXECUTION_PHASE_SPECS`）唯一定义并生成至 `@zahnerflow/types`，后端 `execution_semantics.py` 与前端 `executionPhases` 共同消费；`describeExecution` 将其组织为 `is`、`can`、`keeps`、`view`、`identity`、`progress`、`result`、`command` 等可读分组；React 组件只消费这些自然语言字段，不各自解释原始状态字符串。Zustand 执行 store 只保存 `identity`、`nodes`、`progress`、完整 `snapshot` 和独立 `command` 请求状态，不维护可互相矛盾的布尔副本。设备入口是否可用由 runtime device selectors 统一派生。节点是否有 IVT/EIS 图表、属于哪个图表组、显示名称和报告参数摘要由 `NODE_PRESENTATION_SPECS`/`NODE_CONFIGS` 统一定义，RightPanel、Dashboard、DataViewer、MeasurementChart、展开浏览器和报告共同消费；画布节点参数展示复用 `MEASUREMENT_PARAMETER_ALIASES` 回退读取。测量图表面板每次打开时只对真正处于 active 执行中的当前测量节点自动聚焦；用户手动选择类型、节点或批量范围后，本次打开期间保留用户视图，不提供额外的“跟随当前测试”按钮。IVT/EIS 曲线缓存均按 execution、原节点索引和迭代路径隔离，图表实例按 execution 和节点身份重建；节点或执行切换时必须恢复对应缓存或显示空图，不得沿用前一节点的 series。终态继续保留当前 execution id，使各类曲线具有一致生命周期，显式重置时统一清空。参数摘要对有限浮点数统一去除二进制噪声并保留有效数字，不得把小量级科学参数舍入成零。展开预览的行、组与 Finder 导航由 `unrollViewModel` 适配；其中仍有搜索辅助结构，但当前界面不提供文本搜索。定时节点的日期转换和 5 分钟至 24 小时选择边界由 `utils/scheduledStart.ts` 统一处理。通知列表和面板开关只保存在 `appStore`，交互确认与提示统一使用 `ConfirmDialog` 与 `appStore.addNotification`（ESLint 禁止原生 `alert`/`confirm`、`console.log` 及下层反向导入 `components/`）。
+当前规则：执行 phase 语义由 `apps/shared/contracts/workflow.py`（`EXECUTION_PHASE_SPECS`）唯一定义并生成至 `@zahnerflow/types`，后端 `execution_semantics.py` 与前端 `executionPhases` 共同消费；`describeExecution` 将其组织为 `is`、`can`、`keeps`、`view`、`identity`、`progress`、`result`、`command` 等可读分组；React 组件只消费这些自然语言字段，不各自解释原始状态字符串。Zustand 执行 store 只保存 `identity`、`nodes`、`progress`、完整 `snapshot` 和独立 `command` 请求状态，不维护可互相矛盾的布尔副本。设备入口是否可用由 runtime device selectors 统一派生。节点是否有 IVT/EIS 图表、属于哪个图表组、显示名称和报告参数摘要由 `NODE_PRESENTATION_SPECS`/`NODE_CONFIGS` 统一定义，RightPanel、Dashboard、DataViewer、MeasurementChart、展开浏览器和报告共同消费；画布节点参数展示复用 `MEASUREMENT_PARAMETER_ALIASES` 回退读取。测量图表面板每次打开时只对真正处于 active 执行中的当前测量节点自动聚焦；用户手动选择类型、节点或批量范围后，本次打开期间保留用户视图，不提供额外的“跟随当前测试”按钮。IVT/EIS 曲线缓存均按 execution、原节点索引和迭代路径隔离，图表实例按 execution 和节点身份重建；节点或执行切换时必须恢复对应缓存或显示空图，不得沿用前一节点的 series。终态继续保留当前 execution id，使各类曲线具有一致生命周期，显式重置时统一清空。参数摘要对有限浮点数统一去除二进制噪声并保留有效数字，不得把小量级科学参数舍入成零。展开预览的行、组与 Finder 导航由 `unrollViewModel` 适配；当前分栏界面按层级浏览，步骤详情保留参数、循环路径和工作流块信息。定时节点的日期转换和 5 分钟至 24 小时选择边界由 `utils/scheduledStart.ts` 统一处理。通知列表和面板开关只保存在 `appStore`，交互确认与提示统一使用 `ConfirmDialog` 与 `appStore.addNotification`（ESLint 禁止原生 `alert`/`confirm`、`console.log` 及下层反向导入 `components/`）。
 
 归属文件：`apps/frontend/src/state/executionStateModel.ts`、`apps/frontend/src/state/executionStateBridge.ts`、`apps/frontend/src/state/appStore.ts`、`apps/frontend/src/modules/common/runtimeDeviceSelectors.ts`、`apps/frontend/src/types/NodeConfiguration.ts`、`apps/frontend/src/components/measurement-dashboard/MeasurementDashboard.tsx`、`apps/frontend/src/components/measurement-dashboard/MeasurementChart.tsx`、`apps/frontend/src/hooks/useMeasurementStream.ts`、`apps/frontend/src/hooks/useEisData.ts`、`apps/frontend/src/components/unrollViewModel.ts`、`apps/frontend/src/utils/iterationPath.ts`、`apps/frontend/src/utils/scheduledStart.ts` 及其消费组件。
 
@@ -368,7 +368,7 @@ Furnace 程序显示：公开程序段使用按段号递增的 DOM 顺序，在�
 
 依赖与版本：`pnpm-lock.yaml` 和 `uv.lock` 一同纳入版本管理；pnpm 声明下限为 9。`VERSION` 同步器同时更新 uv 锁中的根项目版本，不修改第三方版本；构建前检查该派生版本。前端开启未使用局部变量与参数检查；这些编译检查不等于依赖使用情况审计。
 
-当前规则：日常开发使用 `pnpm desktop:dev` 打开 Electron；旧 `start-all.bat`、`start-simulator.bat` 已移除，不再维护独立浏览器批处理入口。开发与发布构建入口由根 `package.json` 与桌面包脚本定义。普通开发运行 Vite 前端和 Python 后端；桌面开发运行 Vite 前端和 Electron；根与子包的构建、打包和分发入口均先执行版本检查；`setup` 直接运行 `pnpm install` 和 `uv sync`，不依赖缺失脚本；桌面打包必须先构建当前 Python 后端产物，再交给 `electron-builder`，不能复用未知版本的旧后端二进制。桌面启动顺序为确定数据目录、启动 Python、等待健康检查成功、再加载前端；前端用户初始化先成功读取 `/api/users`，再校验并恢复 `localStorage` 中的上次用户标识，接口错误必须显式呈现。
+当前规则：日常开发使用 `pnpm desktop:dev` 打开 Electron；旧 `start-all.bat`、`start-simulator.bat` 已移除，不再维护独立浏览器批处理入口。开发与发布构建入口由根 `package.json` 与桌面包脚本定义。普通开发运行 Vite 前端和 Python 后端；前端与桌面开发都先构建共享类型包；桌面联合启动由根入口完成一次构建，再并行启动 Vite 和 Electron；根与子包的构建、打包和分发入口均先执行版本检查；`setup` 直接运行 `pnpm install` 和 `uv sync`，不依赖缺失脚本；桌面打包必须先构建当前 Python 后端产物，再交给 `electron-builder`，不能复用未知版本的旧后端二进制。桌面启动顺序为确定数据目录、启动 Python、等待健康检查成功、再加载前端；前端用户初始化先成功读取 `/api/users`，再校验并恢复 `localStorage` 中的上次用户标识，接口错误必须显式呈现。
 
 归属文件：`package.json`、`apps/desktop/package.json`、`apps/python_backend/zahnerflow-backend.spec`。
 

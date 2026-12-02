@@ -8,7 +8,7 @@ ZahnerFlow 是面向实验室本地工作站的电化学实验编排与执行软
 
 | 文档 | 用途 |
 | --- | --- |
-| [统一文档目录](doc/README.md) | 文档层级、归属、架构图与新增维护规则 |
+| [统一文档目录](doc/README.md) | 文档层级、归属与新增维护规则 |
 | [安装与启动](INSTALL.md) | 环境、启动、构建与验证命令 |
 | [项目脉络与常见问题](doc/guides/project-history.md) | 历次设计变化、问题排查与项目对话索引 |
 | [当前设计](.memory/design.md) | 现行架构与稳定设计锚点 |
@@ -41,7 +41,8 @@ ZahnerFlow/
 │  │  ├─ routers/       设备、执行、工作流与记录接口
 │  │  ├─ runtime/       AppRuntime、计划、执行与记录
 │  │  ├─ devices/       真机驱动与模拟器
-│  │  └─ database*.py   SQLite 连接、结构与迁移
+│  │  ├─ database.py    SQLite 连接与数据目录
+│  │  └─ database_schema.py  表结构与数据库迁移
 │  ├─ shared/contracts/ Python 契约与 TypeScript 生成器
 │  └─ zahnerflow_cli/   复用后端 HTTP 接口的命令行客户端
 ├─ packages/types/      前端与桌面使用的共享类型

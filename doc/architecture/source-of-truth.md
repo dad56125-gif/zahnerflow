@@ -44,6 +44,7 @@
 | 界面新建节点 | [NodeConfiguration.ts](../../apps/frontend/src/types/NodeConfiguration.ts) 的 `NODE_CONFIGS`、展示表与分组 | `nodeUtilities.ts` 合并静态预设和用户 localStorage/session 预设 → `createWorkflowNode` → canvasStore → 编辑 config | 画布、属性栏、摘要；用户预设仅影响节点创建，不是后端缺省 |
 | 工作流输入和身份 | `contracts/workflow.py` 的请求模型；[workflow_identity.py](../../apps/python_backend/workflow_identity.py) 的归一化与指纹 | `routers/executions.py` 先规划后归档；节点 type/config 生成指纹，忽略临时节点 ID；每次执行另存 workflow_snapshot | 保存的工作流、操作者与 commandSource；显示名称不定义身份，执行快照不覆盖原工作流定义 |
 | 展开与执行计划 | [execution_planner.py](../../apps/python_backend/runtime/execution_planner.py) 的 `plan`，`loop_unroller.py` 的展开与验证 | 创建/预览/估算共用 Planner 实现；循环、块、高级节点与测量边界展开，产出 ExecutionPlan；Engine 消费这次执行的计划 | `useUnrollPreview`、展开窗口、实际步骤与报告索引；三次 HTTP 请求不保证复用同一对象，前端不另算执行顺序 |
+| 展开分栏中的块内循环 | `loop_unroller.py` 为每个块实例记录进入时的外层循环数 `blockPath[].outerLoopDepth`，`workflow.py` 说明来源条目的含义 | 前端按后端顺序建树，区分相邻块内的同名循环，跨块外层循环连续 | 块来源是可扩展字典；旧记录可没有该字段。显示分组不改变执行索引 |
 | ETA 与倒计时 | [execution_eta.py](../../apps/python_backend/runtime/execution_eta.py) 的估算规则和历史时长，测量参数复用 `normalize_measurement_parameters` | recorder 仅对合格成功步骤学习 → SQLite `node_duration_estimates` → 下次计划预测 → 含画布来源、边界、偏移及绝对定时的时间线 → 运行快照完成/跳过/实测事实 | App 中唯一 `useWorkflowTime` 请求与计时 → `workflowTimeModel` 公共插值和节点汇总 → 底部栏与属性栏；前置等待计入预计开始，自动边界只进入工作流总量，失败不回填当前时间，真机预测不等于实测数据 |
 | 普通测量参数 | [zahner/logic.py](../../apps/python_backend/devices/zahner/logic.py) 的别名表、缺省及 `normalize_measurement_parameters` | 工作流展开、启动校验、估时及真机和模拟驱动调用同一归一化函数；真机分派到 measure 方法，调用 thales_remote | 仪器测量及结果文件；与 UI 预设分开维护，真机路径转换只在调用边界 |
 | 测量输出目录与文件名 | [runtime/output_paths.py](../../apps/python_backend/runtime/output_paths.py) 的 `build_output_path` / `build_advanced_node_folder_name`；`devices/zahner/logic.py` 的 `build_filename`；工作流环境标签唯一规则源为 [filename_environment.py](../../apps/python_backend/runtime/filename_environment.py) | `ExecutionControl.filename_temperature_band` 保存本次实际执行且运行确认成功的温度工步上下文；`NodeExecutor._filename_environment` 分别读取有效 Furnace/MFC 状态，调用 `workflow_filename_environment` / `gas_filename_value` 判定标签，再注入既有命名生成器。标签按当前温区、标称流量及实测值选择，不再概括为只取实测、不取设定；规则数值、十进制比较和整数取整只在该源文件维护 | 已接入（2026-10-15），生产差异已通过主审，59 项隔离验证与 5 项独立验收通过；后者覆盖四种高级节点各两个实际展开工步的单文件与原始精度及读取取消透传。脚本先隔离数据库，未连接真机。现有格式见 [测量输出文件命名复核](../reference/data-contracts.md#测量输出文件命名复核)；文档不另定义阈值。气名排序、秒级时间、CSV 精度与列、普通存储及气体控制不变；高级父执行沿用同一单 CSV，不因后续标签变化重命名或重开；不证明真机 EIS 的重名处理 |
@@ -75,7 +76,7 @@ Thales / Term 提取工具与研究派生链已迁出至同级 `thales-reverse-e
 
 ## 功能源头与派生关系图
 
-实线明确标注生成、导入、调用或存储；虚线表示人工同步、解释或核查，不能理解为自动生成。目录治理图另见 [文档架构](../README.md)。
+实线标注生成、导入、调用或存储，虚线表示人工同步、解释或核查。文档的目录和维护规则见[文档目录](../README.md)。
 
 ```mermaid
 flowchart TD
@@ -117,10 +118,12 @@ flowchart TD
     end
     subgraph Rules["共享规则与外观"]
         PHASE["workflow.py · EXECUTION_PHASE_SPECS"] -->|直接读取| SEM
-        PHASE -->|生成同名 TS 常量| TSPHASE["executionStateModel.ts"]
+        PHASE -->|生成 EXECUTION_PHASE_SPECS| PHASETS["packages/types/src/contracts/workflow.ts"]
+        PHASETS -->|经共享类型包导入| TSPHASE["executionStateModel.ts"]
         TSPHASE -->|派生可用操作| VIEW
         LIMIT["contracts/furnace.py · 炉温、段数和速率"] -->|直接导入| BACKLIMIT["devices/furnace/limits.py"]
-        LIMIT -->|生成 FURNACE_LIMITS| LIMITCOPY["temperatureLimits.ts"]
+        LIMIT -->|生成 FURNACE_LIMITS| LIMITTS["packages/types/src/contracts/furnace.ts"]
+        LIMITTS -->|经共享类型包导入| LIMITCOPY["temperatureLimits.ts"]
         STYLE["_tokens.scss / _base.scss / main.scss"] -->|Sass 编译| CSS["构建 CSS"]
         CSS -->|渲染样式| VIEW
     end

@@ -77,7 +77,7 @@ export interface CurrentStep {
   unrolledTotal?: number | null;
   /** 迭代路径，包含循环节点和迭代次数 */
   iterationPath?: IterationPathEntry[] | null;
-  /** 工作流块来源路径 */
+  /** 工作流块实例来源；条目中的 outerLoopDepth 是进入该块时已激活的外层循环数，旧记录可缺省 */
   blockPath?: Record<string, any>[] | null;
   /** 当前节点预计时长 (秒) */
   estimatedSeconds?: number | null;
@@ -137,7 +137,7 @@ export interface ExecutionEtaStep {
   unrolledTotal: number;
   /** 迭代路径，包含循环节点和迭代次数 */
   iterationPath?: IterationPathEntry[];
-  /** 工作流块来源路径 */
+  /** 工作流块实例来源；条目中的 outerLoopDepth 是进入该块时已激活的外层循环数，旧记录可缺省 */
   blockPath?: Record<string, any>[];
   /** 预计时长 (秒) */
   estimatedSeconds?: number;
@@ -249,7 +249,7 @@ export interface UnrolledWorkflowStep {
   loopContextStack?: number[];
   /** 循环嵌套深度 */
   loopDepth?: number;
-  /** 工作流块来源路径 */
+  /** 工作流块实例来源；条目中的 outerLoopDepth 是进入该块时已激活的外层循环数，旧记录可缺省 */
   blockPath?: Record<string, any>[];
   /** 实际执行节点快照 */
   node?: Record<string, any>;
