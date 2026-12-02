@@ -44,9 +44,6 @@ PHASE_COLUMN = "Phase"
 POTENTIAL_COLUMN = "Potential (V)"
 CURRENT_COLUMN = "Current (A)"
 
-# 四种高级节点都按现有 chrono 统计口径统计实测电流。
-_STAT_SERIES = "current"
-
 _INVALID_FILENAME_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]+')
 
 
@@ -141,8 +138,7 @@ def _require_finite(value: object, field: str) -> float:
 class _OnlineStats:
     """常量内存累计：只保留计数、总和与极值，不保存逐点历史。"""
 
-    def __init__(self, series: str) -> None:
-        self._series = series
+    def __init__(self) -> None:
         self._value: tuple[int, float, float, float] | None = None
 
     def add(self, value: float) -> None:
@@ -187,8 +183,7 @@ class AdvancedNodeSink:
         self._clock = clock
         self._start_monotonic = clock()
 
-        self._stat_series = _STAT_SERIES
-        self._stats = _OnlineStats(_STAT_SERIES)
+        self._stats = _OnlineStats()
         self._step_key: tuple[int, int | None] | None = None
 
         self._file = None
@@ -267,7 +262,7 @@ class AdvancedNodeSink:
 
         self._step_key = (int(step_index), cycle_index)
         self.step_points = 0
-        self._stats = _OnlineStats(self._stat_series)
+        self._stats = _OnlineStats()
 
     def append(self, point: dict[str, Any], step_index: int = 0, cycle_index: int | None = None) -> None:
         """追加一条原始读数并立即 flush；不读回、不重写已有数据。

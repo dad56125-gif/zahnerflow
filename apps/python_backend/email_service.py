@@ -4,7 +4,6 @@
 包含速率限制（4小时内最多3封警告邮件，相同内容最多2封）。
 """
 import time
-import asyncio
 import logging
 from datetime import datetime
 

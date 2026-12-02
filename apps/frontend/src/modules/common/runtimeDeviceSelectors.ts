@@ -17,5 +17,3 @@ export const isFurnaceReady = (state: FurnaceRuntimeState): boolean => (
 export const isMfcReady = (state: MfcRuntimeState): boolean => (
   state.connection_status === 'connected' && state.devices.length > 0
 );
-
-export const isDeviceConnected = (status: DeviceConnectionStatus): boolean => status === 'connected';

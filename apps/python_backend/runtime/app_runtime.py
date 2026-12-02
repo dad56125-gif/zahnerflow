@@ -22,7 +22,7 @@ from runtime.execution_engine import ExecutionEngine
 from runtime.execution_recorder import fail_orphaned_executions, finish_execution, finish_step, start_step
 from runtime.execution_planner import ExecutionPlan, ExecutionPlanner
 from runtime.node_validation import WorkflowValidationError, gas_device_address, step_validation_issue
-from runtime.execution_semantics import is_active_execution_status, is_terminal_execution_status
+from runtime.execution_semantics import is_terminal_execution_status
 from shared.contracts.events import (
     DEVICE_STATUS_UPDATE,
     WORKFLOW_EXECUTION_FINISHED,

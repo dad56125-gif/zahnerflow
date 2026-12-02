@@ -521,11 +521,6 @@ class DeviceManager:
             raise RuntimeError("Zahner not connected")
         return self.zahner.measure(measurement_type, parameters, stream_callback)
 
-    def disconnect_all(self) -> None:
-        self.disconnect_zahner()
-        self.disconnect_furnace()
-        self.disconnect_mfc()
-
 
 def _normalize_mfc_status(status: dict, info=None) -> dict:
     address = status.get("device_address", status.get("address"))

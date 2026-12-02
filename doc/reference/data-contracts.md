@@ -35,7 +35,7 @@
 
 ## 测量输出文件命名复核
 
-状态：自定义文件名残留已清理并验证；四种高级节点的单文件保存（新增 `devices/zahner/advanced_node_sink.py` 及真机/模拟高级分支）与运行时接线、报告读取已实施，隔离单元、普通回归、正常集成、故障注入与报告读取用例通过，未连接真机。复核日期：2026-10-15。来源：`experiment_worker.py`、`runtime/node_executors.py`、`loop_unroller.py`、`devices/zahner/advanced_node_sink.py`、`devices/zahner/logic.py`、`real_device.py`、`simulator_device.py`、`report_measurements.py`、`ism_parser.py`。
+状态：自定义文件名残留已清理并验证；四种高级节点的单文件保存（新增 `devices/zahner/advanced_node_sink.py` 及真机/模拟高级分支）与运行时接线、报告读取已实施，隔离单元、普通回归、正常集成、故障注入与报告读取用例通过，未连接真机。复核日期：2026-10-15。来源：`runtime/output_paths.py`、`runtime/node_executors.py`、`loop_unroller.py`、`devices/zahner/advanced_node_sink.py`、`devices/zahner/logic.py`、`real_device.py`、`simulator_device.py`、`report_measurements.py`、`ism_parser.py`。
 
 ### 输出目录
 

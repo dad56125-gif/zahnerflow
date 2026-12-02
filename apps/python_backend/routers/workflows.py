@@ -2,7 +2,6 @@
 from time_utils import utc_now_iso
 import json
 import threading
-from datetime import datetime
 
 from fastapi import APIRouter, HTTPException
 

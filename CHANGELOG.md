@@ -1,3 +1,7 @@
+## 2.15.1
+
+- 精简前端工作台未使用的组件、资源和后端冗余代码，统一桌面桥的共享类型定义。
+
 ## 2.15.0
 
 - 架构收敛与契约统一：`apps/shared/contracts` 统一导出 `WorkstationType`/`NodeType`/`NodeCategory`、`EXECUTION_PHASE_SPECS` 与 `FURNACE_LIMITS`，新增 `contracts.generate --check` 校验派生文件一致性。

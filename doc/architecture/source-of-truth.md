@@ -2,7 +2,7 @@
 
 # 功能源头与派生关系
 
-状态：当前来源登记与静态核查。归属：各模块维护者；文档维护者负责汇总。复核日期：2026-10-23（本次定向静态复核；各功能验证仍以各节日期为准）。
+状态：当前来源登记与静态核查。归属：各模块维护者；文档维护者负责汇总。最近定向复核：2026-12-03（桌面桥、跨端契约与测量调用链）；各功能验证以各节日期为准。
 
 范围：项目定义与消费关系。初次来源审计基线为 `b084759`（2026-09-20）；后续条目按标注日期维护。2026-10-23 收敛文档为 18 份，历史原件按 doc/README.md 的固定 Git 提交追溯；修正主题入口、生成版本消费者与教学只读校验边界，不代表全量运行或真机验收。
 
@@ -31,12 +31,13 @@
 
 | 功能 / 事实 | 定义或事实源头 | 中间文件与关系 | 最终体现 / 更新触发 |
 | --- | --- | --- | --- |
+| 桌面桥 | `packages/types/src/index.ts` 中的 `ZahnerflowDesktopBridge` 与目录选择结果类型 | preload 实现共享类型，前端使用同一类型声明窗口属性；更新子接口由 `desktopUpdate.ts` 定义 | 改动桥签名时检查 Electron 与前端两个消费者 |
 | 应用版本 | [VERSION](../../VERSION) | `scripts/sync-version.mjs:6–45` 同步四个 package、pyproject、uv.lock 根版本，生成后端 `version.py` 及两份 `generated/appVersion.ts` | 后端健康与能力响应、包元数据；改版本运行 `pnpm version:sync`、人工写 CHANGELOG，再 `pnpm version:check` |
 | 演进分析事实 | `doc/reference/release-baselines.json` 的用户指定身份；`doc/research/release-evolution/commit-facts.json` 的完整 SHA 记录与既有检查证据 | 个人技能 `git-release-evolution` 持有行为、格式与绘图实现；项目展示输入只维护具体阶段与范围，生成版本快照及图 | 项目不再保存重复流程规则或绘图代码；数据迁移来源和字段缺口见 `doc/research/release-evolution/README.md`。发布登记不替代 VERSION，不由技能自动推进 |
 | API / 报告版本 | [protocol.py](../../apps/shared/contracts/protocol.py) 的 `API_VERSION` / `REPORT_VERSION` | `main.py` 构造 FastAPI 元数据；`runtime_api.py` 生成能力响应；`report.py` 定义报告版本字段 | OpenAPI、能力发现、报告载荷；与应用版本和迁移版本独立 |
 | 跨端类型 | [共享契约目录](../../apps/shared/contracts) 与 `generate.py` 的手写模板 | `generate.py:98–128` 读取模型字段、alias 和输出要求；生成 `packages/types/src/contracts/`，`src/index.ts` 导出，tsc 编译为 dist | 前端通过 `@zahnerflow/types` 消费；修改契约须显式生成，普通 build 不执行 Python 生成器 |
 | 执行失败诊断 | `common.py` 的 `ExecutionFailure`、`RuntimeDiagnosticBundle`；`execution_failure.py` 与执行器阶段捕获 | `AppRuntime` 发布与步骤 JSON 持久化；`diagnostics.py` 白名单投影历史、当前缓存及日志 → `runtime_api.py` 只读接口 → `runtimeClient` | 通知中心分类提示、历史执行本地 JSON 下载；快照不冒充故障当时状态，旧错误不猜测分类 |
-| 事件名称 / phase 名称 | `contracts/events.py`、`workflow.py` 的 `EXECUTION_PHASE_VALUES` | `generate_events_ts`、phase 联合生成 → TS contracts → `eventContracts.ts`；Python 直接导入源常量 | 后端广播和前端订阅；名称自动同步，phase 的允许命令表另见下文 |
+| 事件名称与执行状态 | `contracts/events.py` 的事件名、`workflow.py` 的 `EXECUTION_PHASE_VALUES` 和 `EXECUTION_PHASE_SPECS` | Python 直接读取，`generate.py` 生成 TS 事件常量、phase 联合及权限表 | 前端从 `@zahnerflow/types` 导入，订阅事件并派生可用操作 |
 | 用户路径默认值 | [settings.py](../../apps/shared/contracts/settings.py) 的 `FilePathConfig` | `generate.py:344` 对默认模型 `model_dump` → TS `DEFAULT_FILE_PATH_CONFIG` → `UserContext.tsx` | 初始化/清空用户路径；这条自动链不覆盖节点测量默认值 |
 | 个人项目信息校验 | [run_metadata.py](../../apps/python_backend/run_metadata.py) 的 `validate_run_metadata` | `routers/files.py` 只读校验接口与 `routers/executions.py` 启动前直接调用；`settings.py` 定义请求/字段错误/结果并生成 TS | 设置面板经 runtimeClient 展示字段错误，运行提示消费同一消息；教学启动同样调用只读接口，不复制规则。显式空值不回填旧配置，非法值不能强制启动；只读文件系统预检不代替执行时写入检查 |
 | 节点是否可执行 | [execution_semantics.py](../../apps/python_backend/runtime/execution_semantics.py) 的 `NODE_EXECUTION_SPECS`、高级与结构节点集合 | Planner 校验源节点与展开节点；Engine 按 dispatch 分派；`runtime_api.py` 读取集合 | 实际可执行行为与能力发现；UI 联合类型不决定后端能力 |
@@ -44,8 +45,8 @@
 | 工作流输入和身份 | `contracts/workflow.py` 的请求模型；[workflow_identity.py](../../apps/python_backend/workflow_identity.py) 的归一化与指纹 | `routers/executions.py` 先规划后归档；节点 type/config 生成指纹，忽略临时节点 ID；每次执行另存 workflow_snapshot | 保存的工作流、操作者与 commandSource；显示名称不定义身份，执行快照不覆盖原工作流定义 |
 | 展开与执行计划 | [execution_planner.py](../../apps/python_backend/runtime/execution_planner.py) 的 `plan`，`loop_unroller.py` 的展开与验证 | 创建/预览/估算共用 Planner 实现；循环、块、高级节点与测量边界展开，产出 ExecutionPlan；Engine 消费这次执行的计划 | `useUnrollPreview`、展开窗口、实际步骤与报告索引；三次 HTTP 请求不保证复用同一对象，前端不另算执行顺序 |
 | ETA 与倒计时 | [execution_eta.py](../../apps/python_backend/runtime/execution_eta.py) 的估算规则和历史时长，测量参数复用 `normalize_measurement_parameters` | recorder 仅对合格成功步骤学习 → SQLite `node_duration_estimates` → 下次计划预测 → 含画布来源、边界、偏移及绝对定时的时间线 → 运行快照完成/跳过/实测事实 | App 中唯一 `useWorkflowTime` 请求与计时 → `workflowTimeModel` 公共插值和节点汇总 → 底部栏与属性栏；前置等待计入预计开始，自动边界只进入工作流总量，失败不回填当前时间，真机预测不等于实测数据 |
-| 普通测量参数 | [zahner/logic.py](../../apps/python_backend/devices/zahner/logic.py) 的别名表、缺省及 `normalize_measurement_parameters` | worker、真机、模拟器调用同一归一化；真机分派到 measure 方法，调用 thales_remote | 仪器测量及结果文件；与 UI 预设分开维护，真机路径转换只在调用边界 |
-| 测量输出目录与文件名 | `experiment_worker.py` 的 `build_output_path` / `build_advanced_node_folder_name`；`devices/zahner/logic.py` 的 `build_filename`；工作流环境标签唯一规则源为 [filename_environment.py](../../apps/python_backend/runtime/filename_environment.py) | `ExecutionControl.filename_temperature_band` 保存本次实际执行且运行确认成功的温度工步上下文；`NodeExecutor._filename_environment` 分别读取有效 Furnace/MFC 状态，调用 `workflow_filename_environment` / `gas_filename_value` 判定标签，再注入既有命名生成器。标签按当前温区、标称流量及实测值选择，不再概括为只取实测、不取设定；规则数值、十进制比较和整数取整只在该源文件维护 | 已接入（2026-10-15），生产差异已通过主审，59 项隔离验证与 5 项独立验收通过；后者覆盖四种高级节点各两个实际展开工步的单文件与原始精度及读取取消透传。脚本先隔离数据库，未连接真机。现有格式见 [测量输出文件命名复核](../reference/data-contracts.md#测量输出文件命名复核)；文档不另定义阈值。气名排序、秒级时间、CSV 精度与列、普通存储及气体控制不变；高级父执行沿用同一单 CSV，不因后续标签变化重命名或重开；不证明真机 EIS 的重名处理 |
+| 普通测量参数 | [zahner/logic.py](../../apps/python_backend/devices/zahner/logic.py) 的别名表、缺省及 `normalize_measurement_parameters` | 工作流展开、启动校验、估时及真机和模拟驱动调用同一归一化函数；真机分派到 measure 方法，调用 thales_remote | 仪器测量及结果文件；与 UI 预设分开维护，真机路径转换只在调用边界 |
+| 测量输出目录与文件名 | [runtime/output_paths.py](../../apps/python_backend/runtime/output_paths.py) 的 `build_output_path` / `build_advanced_node_folder_name`；`devices/zahner/logic.py` 的 `build_filename`；工作流环境标签唯一规则源为 [filename_environment.py](../../apps/python_backend/runtime/filename_environment.py) | `ExecutionControl.filename_temperature_band` 保存本次实际执行且运行确认成功的温度工步上下文；`NodeExecutor._filename_environment` 分别读取有效 Furnace/MFC 状态，调用 `workflow_filename_environment` / `gas_filename_value` 判定标签，再注入既有命名生成器。标签按当前温区、标称流量及实测值选择，不再概括为只取实测、不取设定；规则数值、十进制比较和整数取整只在该源文件维护 | 已接入（2026-10-15），生产差异已通过主审，59 项隔离验证与 5 项独立验收通过；后者覆盖四种高级节点各两个实际展开工步的单文件与原始精度及读取取消透传。脚本先隔离数据库，未连接真机。现有格式见 [测量输出文件命名复核](../reference/data-contracts.md#测量输出文件命名复核)；文档不另定义阈值。气名排序、秒级时间、CSV 精度与列、普通存储及气体控制不变；高级父执行沿用同一单 CSV，不因后续标签变化重命名或重开；不证明真机 EIS 的重名处理 |
 | 属性栏参数别名 | 同一 `logic.py` 的 `_PARAMETER_ALIASES` 字面量 | `contracts/generate.py` 静态读取并生成 `MEASUREMENT_PARAMETER_ALIASES`；属性栏、画布展示及 canvasStore 消费 | 导入规范字段按后端优先级显示，编辑界面别名同步已有规范字段；不复制手写映射、不在生成时导入真机模块。2026-10-15 删除未被命名器使用的自定义文件名别名、缺省和属性标签；实际自动命名路径不变 |
 | 高级节点参数 | [zahner/logic.py](../../apps/python_backend/devices/zahner/logic.py) 的归一化和 [loop_unroller.py](../../apps/python_backend/loop_unroller.py) 的高级展开 | 先复用归一化，再生成 chrono 子节点及明确时长、采样、极化值，规划检查实际子步骤 | switching / step ramp 的实际子步骤；非法输入不能靠展开缺省掩盖 |
 | 活跃执行 / 设备连接 | [app_runtime.py](../../apps/python_backend/runtime/app_runtime.py)、`device_manager.py` 和实际设备对象 | AppRuntime 推进状态版本、记录并广播；DeviceManager 管理连接代次，直接导入真机/模拟类 | HTTP/Socket 快照 → runtimeClient → bridge / 设备 hooks → UI；重启前的 DB 快照不能证明当前物理连接 |
@@ -95,9 +96,10 @@ flowchart TD
         SEM["execution_semantics.py · 可执行语义"] -->|注册与约束| PLAN
         EXP["loop_unroller.py / execution_eta.py"] -->|展开与估时| PLAN
         PLAN -->|计划交付| RT["AppRuntime / ExecutionEngine"]
-        RT -->|进程内调用| DM["DeviceManager / experiment_worker.py"]
-        DM -->|执行测量| LOGIC["zahner/logic.py · 参数归一化"]
-        LOGIC -->|真机或模拟消费| DRIVER["设备驱动 / thales_remote / Term / 仪器"]
+        RT -->|进程内调用| DM["NodeExecutor / DeviceManager"]
+        DM -->|调用已选设备| DRIVER["Zahner 真机或模拟驱动"]
+        DRIVER -->|归一化测量参数| LOGIC["zahner/logic.py"]
+        DRIVER -->|真机测量| THALES["thales_remote / Term / 仪器"]
         UI -. "变更需核对，非自动同步" .-> LOGIC
         GEN -. "节点集合需人工核对" .-> SEM
         SEM -->|生成节点能力信息| CAP["runtime_api.py · 能力发现"]
@@ -113,17 +115,19 @@ flowchart TD
         DB -->|查询与映射| REPORT["report_service.py"]
         REPORT -->|生成报告载荷| REPORTUI["实验记录 / 报告预览与导出"]
     end
-    subgraph Rules["规则与外观的人工边界"]
-        PHASE["Python phase 权限表"] -. "人工核对" .-> TSPHASE["TS phase 权限表"]
+    subgraph Rules["共享规则与外观"]
+        PHASE["workflow.py · EXECUTION_PHASE_SPECS"] -->|直接读取| SEM
+        PHASE -->|生成同名 TS 常量| TSPHASE["executionStateModel.ts"]
         TSPHASE -->|派生可用操作| VIEW
-        LIMIT["furnace/limits.py"] -. "人工核对" .-> LIMITCOPY["furnace.py 契约 / temperatureLimits.ts"]
+        LIMIT["contracts/furnace.py · 炉温、段数和速率"] -->|直接导入| BACKLIMIT["devices/furnace/limits.py"]
+        LIMIT -->|生成 FURNACE_LIMITS| LIMITCOPY["temperatureLimits.ts"]
         STYLE["_tokens.scss / _base.scss / main.scss"] -->|Sass 编译| CSS["构建 CSS"]
         CSS -->|渲染样式| VIEW
     end
     RT -. "核对实现" .-> DESIGN[".memory/design.md / reference/ / 本登记"]
 ```
 
-图中的设备调用是职责链，具体方法可能由 worker 调用 `DeviceManager` 获取的设备对象；不表示每一步均有一个独立服务。`logic.py` 不是网络服务。前端/桌面 `appVersion.ts` 是已生成产物，核查时未找到直接导入消费者，不能据此画出不存在的版本文字展示链。
+工作流测量由进程内的节点执行器调用设备对象。应用版本由前端更新入口和 Electron 主进程分别读取各自生成的 `appVersion.ts`。
 
 ## 核查结果：哪些已修正，哪些仍需代码层处理
 
@@ -145,13 +149,13 @@ flowchart TD
 
 | 项目 | 已核实的证据 | 后续维护要求 |
 | --- | --- | --- |
-| 节点类型分散 | `workflow.py:17` 的 NodeType 是 str；`generate.py:246–264` 手写 TS 联合；`execution_semantics.py:83–135` 定义执行集合；`NodeConfiguration.ts:48` 手写 UI 配置 | 新节点同时核对四处。后端 `delay`、`ocp`、通用 `measurement` 等入口不一定属于 UI 枚举，不能仅比数量判定缺失 |
+| 节点类型与执行能力 | `workflow.py` 的 `NODE_TYPE_VALUES` 同时定义 Python 的 `NodeType` 和生成的 TS 联合类型；`execution_semantics.py` 注册执行能力，`NodeConfiguration.ts` 配置可见节点 | 新节点还需核对实际执行和界面入口 |
 | 两套 EIS 初值确实不同 | UI 新建预设与 `logic.py` 的驱动缺省仍分别维护 | 工作流启动要求频率、振幅及启用后的偏置明确填写；可选扫描策略继续采用缺省。直接驱动归一化的缺省不代表空工作流配置可运行 |
 | 其他入口也有缺省差异 | UI chronoamperometry 采样 0.1 s、后端 common 为 1 s；UI voltage_ramp 为 -0.5→0.8 V / 130 s，后端为 0→1 V / 60 s | 维护参数说明时注明入口，不写无来源的“统一默认值” |
 | 高级展开已复用归一化 | `loop_unroller._expand_advanced_node` 读取规范值，生成子步骤时明确覆盖两种字段形式 | 变更继续检查源输入和生成的实际参数，不重新加入 `_float_config` 的静默回退 |
-| phase 权限表手工镜像 | Python `execution_semantics.py:37–45` 与 TS `executionStateModel.ts:77–85` 分别定义 active/terminal 和允许操作；本次逐项一致 | phase 名字虽自动生成，权限不会自动同步；改状态机需比较两表，类型覆盖不能证明规则一致 |
-| 炉子约束至少三处 | `devices/furnace/limits.py:14–20`、`contracts/furnace.py:39–49`、`modules/furnace/temperatureLimits.ts:1–5` 都含数值约束 | 修改温度、段数或时间同时核对三处；用户 1–27 段与硬件 30 段含义不同，不能机械合并 |
-| 构建没有证明契约同步 | `packages/types/package.json` build 只有版本检查与 tsc；所查构建/CI 入口未发现自动契约重生成及差异门禁 | 显式运行生成器并审查 diff；不能以 build 通过替代生成一致性检查 |
+| 执行状态展示 | 后端 `EXECUTION_PHASES` 与前端 `executionPhases` 均派生自共享的 `EXECUTION_PHASE_SPECS` | 前端 `PHASE_UI_META` 单独维护标签、说明和颜色 |
+| 炉子约束 | `contracts/furnace.py` 定义温度、硬件段数、用户段数和速率范围，后端直接导入，前端从生成的 `FURNACE_LIMITS` 读取 | 设备层 `limits.py` 另有保留段、停止码和段时长校验 |
+| 契约生成检查 | 类型包 build 运行版本检查和 tsc；`uv run python -m apps.shared.contracts.generate --check` 会生成到临时目录并对照受控文件 | 修改契约时显式运行生成检查 |
 | 设备接口发现不完整反射 | `devices.py:42` 是多方法通配路由，内部手写子路径分派；AppRuntime 的 `DEVICE_CAPABILITIES` 也为手写 | 设备功能变更检查路由、能力表、驱动与客户端，不能声称 OpenAPI 列全每个设备操作 |
 | 类型描述不等于输出强校验 | 设备 envelope 没有对应 `response_model` / `model_validate`；执行 snapshot 与报告 HTTP 则声明输出模型 | 分别记录校验覆盖，生成 TS 不会保留所有 Pydantic 数值限制，也不会自动校验运行数据 |
 | 生成版本已有直接消费者 | 前端 `UpdateControl.tsx` 与桌面 `main.ts` 均导入 generated/appVersion.ts 的 `APP_VERSION`；后端消费 version.py | 由 VERSION 同步生成，禁止独立修改；2026-10-23 已静态核对 |
@@ -211,4 +215,4 @@ flowchart TD
 
 ## 工作流停止来源链
 
-`execution_semantics.py` 定义公共 phase、节点执行规范和必填停止策略；`execution_control.py` 持有每次执行独立的控制令牌；`node_executors.py` 注册节点设备行为并负责局部清理；`execution_planner.py` 在创建执行记录前验证可调度契约；`execution_engine.py` 统一调度和终态，`AppRuntime` 发布及持久化执行事实。前端命令协调器与状态桥通过同一 `runtimeClient` 消费后端快照，不按节点类型判定是否已停止。维护说明见 [工作流停止与节点扩展](../reference/workflow-stop.md)，该文档解释上述源码，不另定义状态机。
+共享 `contracts/workflow.py` 定义 phase 与命令权限，`execution_semantics.py` 据此构造运行时状态语义，并定义节点执行规范及必填停止策略；`execution_control.py` 持有每次执行独立的控制令牌；`node_executors.py` 注册节点设备行为并负责局部清理；`execution_planner.py` 在创建执行记录前验证可调度契约；`execution_engine.py` 统一调度和终态，`AppRuntime` 发布及持久化执行事实。前端命令协调器与状态桥通过同一 `runtimeClient` 消费后端快照，不按节点类型判定是否已停止。维护说明见 [工作流停止与节点扩展](../reference/workflow-stop.md)，该文档解释上述源码，不另定义状态机。

@@ -4,11 +4,6 @@ export interface Position {
   y: number;
 }
 
-export interface Size {
-  width: number;
-  height: number;
-}
-
 // ==================== 2. 统一布局配置 ====================
 export interface StartOffset {
   x: number;

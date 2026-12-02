@@ -64,17 +64,12 @@ export interface UnrollExplorerRow {
 
 export interface UnrollExplorerGroup {
   key: string;
-  identityKey: string;
-  occurrence: number;
   kind: UnrollExplorerGroupKind;
   title: string;
   meta: string;
   depth: number;
   /** Exact row positions belonging to this group. Automatic boundaries are excluded. */
   memberPositions: number[];
-  memberRowKeys: string[];
-  firstOrdinal: number;
-  lastOrdinal: number;
   stepCount: number;
 }
 
@@ -118,15 +113,6 @@ export interface UnrollColumnTree {
   nodeByKey: ReadonlyMap<string, UnrollColumnNode>;
   pathByRowKey: ReadonlyMap<string, string[]>;
 }
-
-export type UnrollRenderItem =
-  | { kind: 'row'; row: UnrollExplorerRow }
-  | {
-    kind: 'collapsed';
-    group: UnrollExplorerGroup;
-    collapseKey: string;
-    renderKey: string;
-  };
 
 interface GroupSeed {
   identityKey: string;
@@ -371,24 +357,14 @@ function buildGroups(rows: readonly UnrollExplorerRow[]): UnrollExplorerGroup[] 
   const groups: UnrollExplorerGroup[] = [];
   seeds.forEach((seed) => {
     splitOccurrences(seed.memberPositions, rows).forEach((memberPositions, occurrenceIndex) => {
-      const memberRows = memberPositions.map((position) => rows[position]);
-      const firstRow = memberRows[0];
-      const lastRow = memberRows[memberRows.length - 1];
-      if (!firstRow || !lastRow) return;
-
       groups.push({
         key: `${seed.identityKey}:occurrence:${occurrenceIndex + 1}`,
-        identityKey: seed.identityKey,
-        occurrence: occurrenceIndex + 1,
         kind: seed.kind,
         title: seed.title,
         meta: seed.meta,
         depth: seed.depth,
         memberPositions: [...memberPositions],
-        memberRowKeys: memberRows.map((row) => row.key),
-        firstOrdinal: firstRow.ordinal,
-        lastOrdinal: lastRow.ordinal,
-        stepCount: memberRows.length,
+        stepCount: memberPositions.length,
       });
     });
   });
@@ -444,17 +420,6 @@ function normalizeSearchQuery(query: string): string[] {
     .filter(Boolean);
 }
 
-function hasClaimedPositionBetween(
-  previousPosition: number,
-  position: number,
-  claimedPositions: ReadonlySet<number>,
-): boolean {
-  for (let gapPosition = previousPosition + 1; gapPosition < position; gapPosition += 1) {
-    if (claimedPositions.has(gapPosition)) return true;
-  }
-  return false;
-}
-
 export function filterUnrollExplorerRows(
   model: UnrollExplorerModel,
   query = '',
@@ -466,94 +431,6 @@ export function filterUnrollExplorerRows(
     const haystack = row.searchText.toLocaleLowerCase();
     return tokens.every((token) => haystack.includes(token));
   });
-}
-
-/**
- * Build a linear render sequence. A collapsed group only claims its exact
- * members; overlapping groups are resolved workflow > loop > advanced.
- * Search intentionally exposes matching rows instead of hiding them in a
- * collapsed summary.
- */
-export function buildUnrollRenderItems(
-  model: UnrollExplorerModel,
-  collapsedKeys: ReadonlySet<string>,
-  query = '',
-): UnrollRenderItem[] {
-  const filteredRows = filterUnrollExplorerRows(model, query);
-  if (normalizeSearchQuery(query).length > 0) {
-    return filteredRows.map((row) => ({ kind: 'row' as const, row }));
-  }
-
-  const collapsedGroups = model.groups
-    .filter((group) => collapsedKeys.has(group.key))
-    .sort((left, right) => (
-      GROUP_KIND_PRIORITY[left.kind] - GROUP_KIND_PRIORITY[right.kind]
-      || left.depth - right.depth
-      || right.stepCount - left.stepCount
-      || left.memberPositions[0] - right.memberPositions[0]
-      || left.key.localeCompare(right.key)
-    ));
-
-  const claimedPositions = new Set<number>();
-  const summaryByPosition = new Map<number, Extract<UnrollRenderItem, { kind: 'collapsed' }>>();
-
-  collapsedGroups.forEach((group) => {
-    const availablePositions = group.memberPositions.filter(
-      (position) => !claimedPositions.has(position),
-    );
-    if (availablePositions.length === 0) return;
-
-    const fragments: number[][] = [];
-    let currentFragment: number[] = [];
-    availablePositions.forEach((position) => {
-      const previousPosition = currentFragment[currentFragment.length - 1];
-      const crossesClaimedGroup = previousPosition !== undefined
-        && hasClaimedPositionBetween(previousPosition, position, claimedPositions);
-
-      if (crossesClaimedGroup) {
-        fragments.push(currentFragment);
-        currentFragment = [];
-      }
-      currentFragment.push(position);
-    });
-    if (currentFragment.length > 0) fragments.push(currentFragment);
-
-    fragments.forEach((memberPositions, fragmentIndex) => {
-      const memberRows = memberPositions.map((position) => model.rows[position]);
-      const firstRow = memberRows[0];
-      const lastRow = memberRows[memberRows.length - 1];
-      if (!firstRow || !lastRow) return;
-
-      memberPositions.forEach((position) => claimedPositions.add(position));
-      const fragmentGroup: UnrollExplorerGroup = {
-        ...group,
-        key: `${group.key}:fragment:${fragmentIndex + 1}`,
-        memberPositions,
-        memberRowKeys: memberRows.map((row) => row.key),
-        firstOrdinal: firstRow.ordinal,
-        lastOrdinal: lastRow.ordinal,
-        stepCount: memberRows.length,
-      };
-      summaryByPosition.set(firstRow.position, {
-        kind: 'collapsed',
-        group: fragmentGroup,
-        collapseKey: group.key,
-        renderKey: `collapsed:${group.key}:fragment:${fragmentIndex + 1}:${firstRow.position}`,
-      });
-    });
-  });
-
-  const renderItems: UnrollRenderItem[] = [];
-  model.rows.forEach((row) => {
-    const collapsedItem = summaryByPosition.get(row.position);
-    if (collapsedItem) {
-      renderItems.push(collapsedItem);
-    }
-    if (!claimedPositions.has(row.position)) {
-      renderItems.push({ kind: 'row', row });
-    }
-  });
-  return renderItems;
 }
 
 interface MutableColumnGroupNode extends Omit<UnrollColumnGroupNode, 'children'> {

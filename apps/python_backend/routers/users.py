@@ -8,10 +8,8 @@ import random
 from pydantic import ValidationError
 from shared.contracts.settings import UserProfile, UserListResponse, UserSettingsResponse, CreateUserResponse
 from user_settings import load_user_settings, save_user_settings as persist_user_settings
-from datetime import datetime
 from typing import Any
 
-import fastapi
 from fastapi import APIRouter, Body, HTTPException
 
 from database import db

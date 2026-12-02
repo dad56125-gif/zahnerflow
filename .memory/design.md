@@ -52,7 +52,7 @@
 
 当前规则：Electron 主进程创建无系统边框 `BrowserWindow`，在开发模式加载 Vite 地址，在打包模式加载前端静态文件。主进程负责启动后端进程、停止后端进程、选择目录、返回运行时基础地址和转发窗口控制状态。桌面端持久化目录固定为 `app.getPath('appData')/ZahnerFlow/data`，由 Electron 唯一决定并通过 `ZAHNERFLOW_DATA_DIR` 绝对路径传给 Python；应用首次启动时先等待 `/health` 确认后端报告的实际目录一致，再创建窗口。仅当目标数据目录不存在时，现有迁移逻辑会从含 app.db 的旧 backend-data 目录复制数据并保留来源。退出时主进程调用子进程 kill；这不保证强制终止时 Python 生命周期清理或设备停止已完成。窗口启用 contextIsolation、禁用 nodeIntegration，但 sandbox 为 false。
 
-归属文件：`apps/desktop/src/main.ts`、`apps/desktop/src/preload.cts`、`apps/frontend/src/desktopBridge.ts`。
+归属文件：`packages/types/src/index.ts` 定义桌面桥类型，`apps/desktop/src/preload.cts` 实现桥，`apps/frontend/src/desktopBridge.ts` 声明前端窗口类型，`apps/desktop/src/main.ts` 处理主进程调用。
 
 允许变化：可以扩展 preload bridge 的桌面能力，但必须通过显式 IPC 暴露，不能让前端获得 Node 运行时能力。
 
@@ -118,7 +118,7 @@ Furnace 业务时间由后端生命周期事件累计：开始/恢复设置 `cur
 
 当前规则：设备驱动作为 Python 对象由运行时直接调用。设备业务能力由对应设备模块实现，运行时通过 `DeviceManager` 协调连接、断开、状态读取和执行动作。所有 Zahner 真机与模拟测量先经过 `normalize_measurement_parameters`，由它统一别名、默认值、数值类型和 EIS 扫描约束；规范字段与别名同时出现时规范字段优先。EIS 产品参数描述唯一一次全频段扫描：`START_TO_MAX` 固定从低频限制扫到高频限制，`START_TO_MIN` 固定从高频限制扫到低频限制。Thales 的 `ScanDirection` 描述“先扫向哪个边界”，设备随后还会扫向另一边界；真机调用边界必须下发相反枚举，使起点到第一边界成为零长度段，避免完整频段往返扫描。输出目录在运行时保持本机逻辑路径，只有调用 Windows Thales EIS API 的边界才转换为 Windows 路径。
 
-归属文件：`apps/python_backend/devices/**/real_device.py`、`apps/python_backend/devices/zahner/logic.py`、`apps/python_backend/devices/zahner/simulator_device.py`、`apps/python_backend/experiment_worker.py`、`apps/python_backend/runtime/device_manager.py`。
+归属文件：`apps/python_backend/devices/**/real_device.py`、`apps/python_backend/devices/zahner/logic.py`、`apps/python_backend/devices/zahner/simulator_device.py`、`apps/python_backend/runtime/output_paths.py`、`apps/python_backend/runtime/node_executors.py`、`apps/python_backend/runtime/device_manager.py`。
 
 允许变化：设备模块可以独立演进硬件细节、协议处理和错误映射。
 
@@ -196,7 +196,7 @@ Furnace 总时间显示只做前端派生：运行中显示 `accumulatedRunSecon
 
 诊断导出：`GET /api/runtime/diagnostics` 由现有运行时读取缓存与 SQLite；指定 `executionId` 只读取该次历史执行，未知身份返回 404。通知和实验记录通过同一 `runtimeClient` 下载本地 JSON，不对外发送。历史步骤失败可以跨重置和重启读取；设备快照明确是导出时状态，通信日志明确是当前进程日志且无法归属单次执行。字段白名单、文本脱敏和条数上限限制导出内容，不收集用户设置、完整路径和原始曲线；不轮询设备、不新增数据库结构。
 
-当前规则：工作流执行是本地单用户状态机，同一时间只允许一个活跃执行。共享契约定义 `idle`、`running`、`paused`、`cancelling`、`completed`、`failed`、`cancelled` 七个 phase；后端 `EXECUTION_PHASES` 按 `is_*`、`can_*` 的自然语言字段编组状态含义和允许命令，前端 `executionPhases` 使用相同编组派生展示。`running`、`paused`、`cancelling` 是活跃态，`completed`、`failed`、`cancelled` 是终态。暂停、恢复和取消命令必须命中当前 execution id 并符合当前 phase。终态保留 execution id、当前步骤、节点计时、循环进度、结果和测量曲线，只有显式重置才回到 `idle` 并清空这些数据；终态未重置前不得创建下一条 execution 记录。命令请求中的 pending/error 与后端业务 phase 分开保存，不得用乐观前端状态伪造后端 phase。执行启动必须接收后端生成的 `ExecutionPlan`，执行引擎只消费计划中的步骤，不在执行过程中重新展开工作流。执行引擎的 Furnace 温度节点可以负责协议写入和等待，但成功写入运行/停止命令后必须通过 `AppRuntime` 确认设备运行快照。执行创建、取消、重置、运行中快照和刷新接管都以后端为准；快照携带 `nodeTimings`、`loopProgress` 和 `results`，用于恢复每个展开节点的生命周期、当前循环和结果；启动失败必须关闭已创建的 SQLite execution 记录，不能遗留 `running`。正常生命周期关闭时请求停止并将当前执行收口为 `failed`，强制终止可能留下活动记录；后端启动时必须将上一进程遗留的 `running`、`paused`、`cancelling` 执行及其活动步骤收口为 `failed`，不提供跨进程续跑。
+当前规则：工作流执行是本地单用户状态机，同一时间只允许一个活跃执行。共享契约定义 `idle`、`running`、`paused`、`cancelling`、`completed`、`failed`、`cancelled` 七个 phase。`apps/shared/contracts/workflow.py` 的 `EXECUTION_PHASE_SPECS` 定义分组与允许命令，后端据此构造 `EXECUTION_PHASES`，前端从生成的同名常量构造 `executionPhases` 并补充展示文字和颜色。`running`、`paused`、`cancelling` 是活跃态，`completed`、`failed`、`cancelled` 是终态。暂停、恢复和取消命令必须命中当前 execution id 并符合当前 phase。终态保留 execution id、当前步骤、节点计时、循环进度、结果和测量曲线，只有显式重置才回到 `idle` 并清空这些数据；终态未重置前不得创建下一条 execution 记录。命令请求中的 pending/error 与后端业务 phase 分开保存，不得用乐观前端状态伪造后端 phase。执行启动必须接收后端生成的 `ExecutionPlan`，执行引擎只消费计划中的步骤，不在执行过程中重新展开工作流。执行引擎的 Furnace 温度节点可以负责协议写入和等待，但成功写入运行/停止命令后必须通过 `AppRuntime` 确认设备运行快照。执行创建、取消、重置、运行中快照和刷新接管都以后端为准；快照携带 `nodeTimings`、`loopProgress` 和 `results`，用于恢复每个展开节点的生命周期、当前循环和结果；启动失败必须关闭已创建的 SQLite execution 记录，不能遗留 `running`。正常生命周期关闭时请求停止并将当前执行收口为 `failed`，强制终止可能留下活动记录；后端启动时必须将上一进程遗留的 `running`、`paused`、`cancelling` 执行及其活动步骤收口为 `failed`，不提供跨进程续跑。
 
 归属文件：`apps/shared/contracts/workflow.py`、`apps/python_backend/runtime/execution_semantics.py`、`apps/python_backend/runtime/execution_engine.py`、`apps/python_backend/runtime/execution_control.py`、`apps/python_backend/runtime/node_executors.py`、`apps/python_backend/runtime/app_runtime.py`、`apps/python_backend/runtime/execution_planner.py`、`apps/python_backend/routers/executions.py`、`apps/frontend/src/state/executionStateModel.ts`、`apps/frontend/src/state/executionStateBridge.ts`、`apps/frontend/src/App.tsx`。
 
@@ -284,7 +284,7 @@ Furnace ETA 规则：点变温的程序段时间与节点 ETA 是两个独立事
 
 当前规则：Socket.IO 自定义事件名称由 `apps/shared/contracts/events.py` 唯一维护，并生成到 `packages/types/src/contracts/events.ts`。Python 后端和前端运行时代码必须引用这些常量，不得重复硬编码跨端事件字符串。节点状态、重置、循环迭代、IVT 流数据和 EIS 结果 payload 由 `apps/shared/contracts/workflow.py` 定义并生成 TypeScript 类型。节点状态事件使用 `executionId`、`nodeId`、`originalIndex`、`unrolledIndex`、`iterationPath`、`status`、`result` 的描述性字段；循环事件携带 `executionId`，`iteration` 是从 1 开始的序号。增量事件用于实时更新，完整执行快照中的 `nodeTimings`、`loopProgress` 和 `results` 用于水合恢复。
 
-归属文件：`apps/shared/contracts/events.py`、`apps/shared/contracts/__init__.py`、`apps/shared/contracts/generate.py`、`packages/types/src/contracts/events.ts`、后端 `main.py`/runtime/路由，以及直接从 `@zahnerflow/types` 导入的前端 runtime client/hooks/state（已移除 `eventContracts.ts` 旁路）。
+归属文件：`apps/shared/contracts/events.py`、`apps/shared/contracts/__init__.py`、`apps/shared/contracts/generate.py`、`packages/types/src/contracts/events.ts`、后端 `main.py`/runtime/路由，以及直接从 `@zahnerflow/types` 导入的前端 runtime client/hooks/state。
 
 允许变化：可以新增事件常量或 payload 字段并重新生成 TypeScript 文件。
 
