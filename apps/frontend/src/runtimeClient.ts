@@ -5,7 +5,7 @@ import { getDesktopRuntimeBaseUrl } from './desktopBridge';
 import { DEVICE_STATUS_UPDATE, RUNTIME_CONNECTED, WORKFLOW_SNAPSHOT } from '@zahnerflow/types';
 import type {
   RuntimeDeviceStatusEnvelope,
-  UserListResponse, UserSettingsResponse, CreateUserResponse, ExecutionReport,
+  UserListResponse, UserSettingsResponse, CreateUserResponse, ExecutionReport, ReportEnvironment,
   ExecutionSnapshot,
   WorkflowNode,
   WorkflowUnrollPreview,
@@ -247,7 +247,10 @@ export const runtimeClient = {
     estimate: <T>(body: RequestBody) => post<T>('/api/executions/estimate', body),
     list: <T>(params?: QueryParams) => get<T>('/api/executions', params),
     get: <T>(id: string) => get<T>(`/api/executions/${encodeURIComponent(id)}`),
-    getReport: <T = ExecutionReport>(id: string) => get<T>(`/api/executions/${encodeURIComponent(id)}/report`),
+    getReport: <T = ExecutionReport>(id: string, options?: { includeEnvironment: boolean }) =>
+      get<T>(`/api/executions/${encodeURIComponent(id)}/report`, options && { include_environment: options.includeEnvironment }),
+    stepEnvironment: (id: string, unrolledIndex: number) =>
+      get<ReportEnvironment>(`/api/executions/${encodeURIComponent(id)}/steps/${unrolledIndex}/environment`),
     pause: <T = { message: string }>(id: string) => put<T>(`/api/executions/${encodeURIComponent(id)}/pause`),
     resume: <T = { message: string }>(id: string) => put<T>(`/api/executions/${encodeURIComponent(id)}/resume`),
     cancel: <T = { message: string }>(id: string) => del<T>(`/api/executions/${encodeURIComponent(id)}`),

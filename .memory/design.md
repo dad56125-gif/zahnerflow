@@ -260,7 +260,7 @@ Furnace ETA 规则：点变温的程序段时间与节点 ETA 是两个独立事
 
 ## [数据-SQLite]
 
-当前规则：SQLite 结构只在 `database_schema.py` 的列定义中维护，新建与旧库补列引用同一定义。`PRAGMA user_version` 保存独立迁移版本，当前为 2（v2 迁移移除了未使用的 `hooks`、`furnace_events`、`furnace_metrics_archive` 空表与索引，并将 `furnace_history_view` 收敛至 `furnace_metrics_recent`）；升级在事务中执行，失败回滚，拒绝未来版本。现有业务表、数据和物理列名保持不变；`/health` 报告 `schema_version`。SQLite 是本地持久化边界，保存工作流定义、执行记录、执行步骤、设备采样、ETA 样本、工作流相似索引，以及 `device_runtime_state` 运行时最后快照和 `device_runtime_events` 后端确认的生命周期事件。桌面端数据库只有一个由 Electron 确定的数据目录；Python 打开数据库后通过 `/health` 报告 `data_dir` 和 `database_path`。运行时恢复只恢复业务记录；进程重启后物理连接、设备对象、扫描 session、Promise 和轮询器一律从空状态开始，重启前仍为活动态的 Furnace 程序标记为错误，不把未知离线时间计入业务时间。
+当前规则：SQLite 结构只在 `database_schema.py` 的列定义中维护，新建与旧库补列引用同一定义。`PRAGMA user_version` 保存独立迁移版本，当前为 3。v3 增加按执行保存实测环境采样的表，升级时按旧执行的明确起止时间回填仍留存的实测值。v2 迁移移除了未使用的 `hooks`、`furnace_events`、`furnace_metrics_archive` 空表与索引，并将 `furnace_history_view` 收敛至 `furnace_metrics_recent`。升级在事务中执行，失败回滚，拒绝未来版本。现有业务表、数据和物理列名保持不变；`/health` 报告 `schema_version`。SQLite 是本地持久化边界，保存工作流定义、执行记录、执行步骤、设备采样、ETA 样本、工作流相似索引，以及 `device_runtime_state` 运行时最后快照和 `device_runtime_events` 后端确认的生命周期事件。桌面端数据库只有一个由 Electron 确定的数据目录；Python 打开数据库后通过 `/health` 报告 `data_dir` 和 `database_path`。运行时恢复只恢复业务记录；进程重启后物理连接、设备对象、扫描 session、Promise 和轮询器一律从空状态开始，重启前仍为活动态的 Furnace 程序标记为错误，不把未知离线时间计入业务时间。
 
 归属文件：`apps/python_backend/database.py`、`apps/python_backend/database_schema.py`。
 
@@ -345,6 +345,10 @@ Furnace 程序显示：公开程序段使用按段号递增的 DOM 顺序，在�
 禁止事项：禁止在 modal 内硬编码与桌面窗口状态冲突的顶部偏移；禁止让浮层遮挡或覆盖窗口控制按钮的交互区域。
 
 ## [报告-实验记录]
+
+跨执行对比从记录列表的执行复选框进入。每条曲线保留样品、来源执行与展开工步，EIS 使用 Nyquist 坐标，极化使用有符号的实测电流和电压。采用各执行归档的有效电极面积，原始单位与面积归一化单位分别成图。导出的 CSV 长表对应选择的曲线和图上数值。
+
+环境对照使用记录了采样时刻的炉温 PV 与 MFC 实际流量。有数据的报告自动展示整次实验，点选测量曲线可定位实际工步；时域曲线可由工步起点和局部秒数对齐，EIS 与极化图定位到工步区间。选择工步时单独读取其时段内的归档点。整次与分段展示对大序列保留分桶首尾及极值，库内保留完整采样。已知历史气体名与设备地址共同标识气路。HTML 与 PDF 沿用当前报告的环境图。
 
 面积显示：有执行面积时，电流和功率除以面积，阻抗乘以面积，单位分别为 A/cm²、W/cm²、Ω·cm²；电压、频率和时间不变。无面积的旧记录保留原单位，转换只作用于展示和导出，不改原始文件。
 

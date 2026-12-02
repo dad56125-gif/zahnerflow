@@ -1,6 +1,6 @@
 """实验记录输出契约。SQLite 字段在后端出口转换一次，前端只接收驼峰字段。"""
 
-from pydantic import Field
+from pydantic import ConfigDict, Field
 from ._base import DocumentContract
 from .settings import FilePathConfig
 from .protocol import REPORT_VERSION
@@ -59,9 +59,23 @@ class ReportExecutionMetadata(DocumentContract):
     error: str | None = None
 
 
+class FurnaceReportSample(DocumentContract):
+    model_config = ConfigDict(extra="allow")
+    timestamp: str | None = None  # 旧快照可能只记录了读数
+    pv: float
+
+
+class MfcReportSample(DocumentContract):
+    model_config = ConfigDict(extra="allow")
+    timestamp: str | None = None
+    address: int
+    flow_sccm: float
+    gas_type: str | None = None
+
+
 class ReportEnvironment(DocumentContract):
-    furnace_samples: list = Field(default_factory=list)
-    mfc_samples: list = Field(default_factory=list)
+    furnace_samples: list[FurnaceReportSample] = Field(default_factory=list)
+    mfc_samples: list[MfcReportSample] = Field(default_factory=list)
 
 
 class ReportCurveSeries(DocumentContract):

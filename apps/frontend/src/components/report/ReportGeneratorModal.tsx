@@ -1,4 +1,5 @@
 import { selectCanvasEditable, useExecutionStore } from '../../state/executionStateBridge';
+import { ReportComparison } from './ReportComparison';
 import { ReportPreview } from './ReportPreview';
 import { StatusLabel } from './ReportStatus';
 import { statusClass } from './reportPresentation';
@@ -31,7 +32,7 @@ interface ReportGeneratorModalProps {
   onClose: () => void;
 }
 
-type RightPanelMode = 'definition' | 'report' | 'map';
+type RightPanelMode = 'definition' | 'report' | 'map' | 'compare';
 
 const RECENT_RUNS_DEFAULT_LIMIT = 3;
 
@@ -106,6 +107,8 @@ export const ReportGeneratorModal: React.FC<ReportGeneratorModalProps> = ({
   const [selectedWorkflowId, setSelectedWorkflowId] = useState<string | null>(null);
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
 
+  const [compareIds, setCompareIds] = useState<string[]>([]);
+
   // 右侧面板
   const [rightMode, setRightMode] = useState<RightPanelMode>('definition');
   const [workflowDefinitionsById, setWorkflowDefinitionsById] = useState<Record<string, WorkflowDefinition>>({});
@@ -132,6 +135,7 @@ export const ReportGeneratorModal: React.FC<ReportGeneratorModalProps> = ({
     setRunTotalByWorkflowId({});
     setWorkflowDefinitionsById({});
     setReportRecordsByRunId({});
+    setCompareIds([]);
     setWorkflowMap(null);
     setSelectedWorkflowId(null);
     setSelectedRunId(null);
@@ -186,7 +190,7 @@ export const ReportGeneratorModal: React.FC<ReportGeneratorModalProps> = ({
     if (!selectedStillVisible) {
       setSelectedWorkflowId(visibleWorkflowSummaries[0].id);
       setSelectedRunId(null);
-      setRightMode('definition');
+      setRightMode(mode => mode === 'compare' ? mode : 'definition');
     }
   }, [isOpen, selectedWorkflowId, visibleWorkflowSummaries]);
 
@@ -688,6 +692,13 @@ export const ReportGeneratorModal: React.FC<ReportGeneratorModalProps> = ({
     );
   };
 
+  const toggleComparison = (runId: string) => {
+    const ids = compareIds.includes(runId) ? compareIds.filter(id => id !== runId) : [...compareIds, runId];
+    setCompareIds(ids);
+    setSelectedRunId(null);
+    setRightMode(ids.length ? 'compare' : 'definition');
+  };
+
   // ── 右侧：report 面板 ──
   const renderReportPanel = () => {
     if (reportLoading && !reportData) {
@@ -736,7 +747,7 @@ export const ReportGeneratorModal: React.FC<ReportGeneratorModalProps> = ({
                 <SplitPaneModalItem
                   selected={isSelected}
                   className="report-history__item report-history__wf-item"
-                  onClick={() => handleSelectWorkflow(wf.id)}
+                  onClick={() => rightMode === 'compare' ? void toggleExpand(wf.id) : handleSelectWorkflow(wf.id)}
                 >
                   <span className="report-history__wf-content">
                     <span className="report-history__item-header">
@@ -773,20 +784,27 @@ export const ReportGeneratorModal: React.FC<ReportGeneratorModalProps> = ({
                     {runs.map((run) => {
                       const isRunSelected = selectedRunId === run.id;
                       return (
-                        <SplitPaneModalItem
-                          key={run.id}
-                          selected={isRunSelected}
-                          className="report-history__item report-history__run-item"
-                          onClick={() => handleSelectRun(wf.id, run.id)}
-                        >
-                          <span className="report-history__run-line">
-                            <span>{formatDateTime(run.startedAt)}</span>
-                            {run.durationMs > 0 && <span>{formatDuration(run.durationMs / 1000)}</span>}
-                            <span className={`report__status ${statusClass(run.status)}`}>
-                              <StatusLabel status={run.status} />
+                        <div key={run.id} className="report-history__run-row">
+                          <label className="report-history__compare-check" title="加入曲线对比">
+                            <input type="checkbox" checked={compareIds.includes(run.id)}
+                              aria-label={`对比 ${run.individualName || '实验'} ${formatDateTime(run.startedAt)}`}
+                              onChange={() => toggleComparison(run.id)} />
+                          </label>
+                          <SplitPaneModalItem
+                            selected={isRunSelected}
+                            className="report-history__item report-history__run-item"
+                            onClick={() => handleSelectRun(wf.id, run.id)}
+                          >
+                            <span className="report-history__run-line">
+                              {run.individualName && <strong>{run.individualName}</strong>}
+                              <span>{formatDateTime(run.startedAt)}</span>
+                              {run.durationMs > 0 && <span>{formatDuration(run.durationMs / 1000)}</span>}
+                              <span className={`report__status ${statusClass(run.status)}`}>
+                                <StatusLabel status={run.status} />
+                              </span>
                             </span>
-                          </span>
-                        </SplitPaneModalItem>
+                          </SplitPaneModalItem>
+                        </div>
                       );
                     })}
                     {runTotal > RECENT_RUNS_DEFAULT_LIMIT && runs.length < runTotal && (
@@ -827,6 +845,15 @@ export const ReportGeneratorModal: React.FC<ReportGeneratorModalProps> = ({
               >
                 {rightMode === 'map' ? '列表' : '地图'}
               </button>
+              <button type="button" className="btn btn--xs btn--secondary report-modal__filter-btn"
+                aria-pressed={rightMode === 'compare'} onClick={() => {
+                  if (rightMode === 'compare') { handleBackToDefinition(); return; }
+                  if (selectedWorkflowId && !expandedWorkflowIds.has(selectedWorkflowId)) void toggleExpand(selectedWorkflowId);
+                  setSelectedRunId(null);
+                  setRightMode('compare');
+                }}>
+                {rightMode === 'compare' ? '退出对比' : '曲线对比'}{compareIds.length > 0 && `（${compareIds.length}）`}
+              </button>
       </>}
       actions={<>
               {rightMode === 'map' && selectedWorkflowId && (
@@ -852,7 +879,8 @@ export const ReportGeneratorModal: React.FC<ReportGeneratorModalProps> = ({
       </>}
       sidebar={renderSidebar()}
     >
-      {rightMode === 'definition' ? renderDefinitionPanel() : rightMode === 'map' ? renderMapPanel() : renderReportPanel()}
+      {isOpen && rightMode === 'compare' ? <ReportComparison ids={compareIds} cached={reportRecordsByRunId}
+        clear={() => { setCompareIds([]); setRightMode('definition'); }} /> : rightMode === 'definition' ? renderDefinitionPanel() : rightMode === 'map' ? renderMapPanel() : renderReportPanel()}
     </SplitPaneModal>
   );
 };

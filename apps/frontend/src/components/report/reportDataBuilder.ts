@@ -1,4 +1,5 @@
 import { buildReportCharts } from './reportCharts';
+import { buildEnvironmentView } from './reportEnvironment';
 import {
   type ReportArtifactInfo,
   type ReportData,
@@ -304,6 +305,9 @@ export function buildReportData(payload: ExecutionReport): ReportData {
   const nodes = buildReportNodes(workflowNodes, steps);
   const artifactDetails = buildArtifacts(payload.artifacts, nodes);
   const warningDetails = buildWarnings(payload.warningFlags);
+  const environment = buildEnvironmentView(payload);
+  const charts = buildReportCharts(payload.measurementCurves, workflowNodes, pathConfig.electrodeAreaCm2);
+  if (environment) charts.unshift(environment.chart);
 
   return {
     projectName: String(
@@ -329,7 +333,8 @@ export function buildReportData(payload: ExecutionReport): ReportData {
     artifacts: artifactDetails.length,
     warningDetails,
     electrodeAreaCm2: pathConfig.electrodeAreaCm2 ?? null,
-    charts: buildReportCharts(payload.measurementCurves, workflowNodes, pathConfig.electrodeAreaCm2),
+    charts,
+    environmentSteps: environment?.steps,
     artifactDetails,
     nodes,
   };

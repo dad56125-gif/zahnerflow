@@ -4,6 +4,7 @@ import json
 from datetime import datetime, timezone
 
 from database import db
+from report_environment import load_environment
 from report_measurements import load_measurement_curves
 from shared.contracts.report import (
     ExecutionReport, ReportArtifact, ReportEnvironment, ReportExecutionMetadata, ReportStep, ReportWarning,
@@ -42,7 +43,21 @@ def normalize_stored_result(raw: dict) -> dict:
     return result
 
 
-def load_execution_report(execution_id: str) -> ExecutionReport | None:
+def load_step_environment(execution_id: str, unrolled_index: int) -> ReportEnvironment | None:
+    row = db.conn.execute(
+        "SELECT s.started_at, s.ended_at, e.end_time, e.environment_snapshot FROM execution_steps s "
+        "JOIN executions e ON e.id = s.execution_id WHERE s.execution_id = ? AND s.unrolled_index = ?",
+        (execution_id, unrolled_index),
+    ).fetchone()
+    if row is None:
+        return None
+    if not row["started_at"]:
+        return ReportEnvironment()
+    return load_environment(execution_id, read_json(row["environment_snapshot"], {}), row["started_at"],
+                            row["ended_at"] or row["end_time"] or datetime.now(timezone.utc).isoformat())
+
+
+def load_execution_report(execution_id: str, include_environment: bool = True) -> ExecutionReport | None:
     execution = db.conn.execute("SELECT * FROM executions WHERE id = ?", (execution_id,)).fetchone()
     if execution is None:
         return None
@@ -80,6 +95,6 @@ def load_execution_report(execution_id: str) -> ExecutionReport | None:
         ),
         workflow_snapshot=workflow, path_config=path, unrolled_steps=steps, artifacts=artifacts,
         measurement_curves=load_measurement_curves(steps),
-        environment_snapshot=ReportEnvironment.model_validate(read_json(execution["environment_snapshot"], {})),
+        environment_snapshot=load_environment(execution_id, read_json(execution["environment_snapshot"], {})) if include_environment else ReportEnvironment(),
         warning_flags=warnings, summary_metrics=read_json(execution["summary_metrics"], {}), generated_at=datetime.now(timezone.utc).isoformat(),
     )

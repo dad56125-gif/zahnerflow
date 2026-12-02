@@ -200,6 +200,8 @@ flowchart TD
 
 ### 报告测量曲线
 
+跨执行对比复用各执行的 `measurementCurves` 和 `pathConfig.electrodeAreaCm2`。[对比曲线与 CSV](../../apps/frontend/src/components/report/comparisonCurves.ts) 负责单位换算、分组和长表数据。对比请求可用 `include_environment=false` 省略环境历史。普通报告从 [环境归档读取](../../apps/python_backend/report_environment.py) 取得执行期间的炉温 PV 和各气路实测流量。选择工步时按后端记录的起止时间查询，对应 `GET /api/executions/{id}/steps/{unrolled_index}/environment`。
+
 执行步骤归档的 csvPath/outputFile → report_measurements.py 只读解析 → report.py 的 measurementCurves → 生成 TypeScript → reportDataBuilder → reportCharts → 报告预览与 HTML/PDF。模式与温度来自 workflowSnapshot.nodes 的显式 group.label（发电/电解、温度及模拟条件标签），按模式和测量类型叠加不同温度；颜色区分温度，线型/点型区分重复轮次。未声明温度的工作流不推断温度，不混入温度对比组。真实测量 CSV 与模拟 CSV 按各自已知列名读取；前端不依赖实时缓存恢复历史曲线。ReportMeasurementChart 挂载交互 ECharts 并随容器缩放，关闭时释放；程序内不以图片替代图表。导出通过实例捕获当前图例/缩放状态，独立HTML生成调用使用同一图表配置离屏渲染。
 
 ### 高级节点单文件写入（2026-10-15）

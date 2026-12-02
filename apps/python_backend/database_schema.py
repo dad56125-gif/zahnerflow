@@ -1,8 +1,10 @@
 """数据库结构与首版迁移。列定义只维护于 TABLES，升级不改写历史实验数据。"""
 
 import sqlite3
+from datetime import datetime, timezone
+from math import ceil, floor
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 TABLES: dict[str, tuple[str, ...]] = {
     'workflows': (
@@ -52,6 +54,13 @@ TABLES: dict[str, tuple[str, ...]] = {
         'error TEXT',
         'started_at TEXT',
         'ended_at TEXT',
+    ),
+    'execution_environment_samples': (
+        'execution_id TEXT NOT NULL REFERENCES executions(id) ON DELETE CASCADE',
+        'timestamp TEXT NOT NULL',
+        'address INTEGER',
+        'gas_type TEXT',
+        'value REAL NOT NULL',
     ),
     'node_duration_estimates': (
         'id INTEGER PRIMARY KEY AUTOINCREMENT',
@@ -156,6 +165,7 @@ TABLES: dict[str, tuple[str, ...]] = {
 }
 
 SCHEMA_OBJECTS = (
+    'CREATE INDEX IF NOT EXISTS idx_execution_environment_time ON execution_environment_samples(execution_id, address, timestamp)',
     'CREATE VIEW IF NOT EXISTS furnace_history_view AS\n            SELECT timestamp, pv, sv, mv, status_code, segment, segment_time, segment_time_set, 0 as tier\n            FROM furnace_metrics_recent',
     'CREATE INDEX IF NOT EXISTS idx_executions_workflow_id ON executions(workflow_id)',
     'CREATE INDEX IF NOT EXISTS idx_execution_steps_execution_id ON execution_steps(execution_id)',
@@ -201,9 +211,31 @@ def migrate(connection: sqlite3.Connection) -> int:
         # 必须在补列之后创建索引，旧库可能尚无被索引的新字段。
         for statement in SCHEMA_OBJECTS:
             connection.execute(statement)
+        if version < 3:
+            _backfill_environment(connection)
         connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         connection.commit()
     except Exception:
         connection.rollback()
         raise
     return SCHEMA_VERSION
+
+def _backfill_environment(connection: sqlite3.Connection) -> None:
+    """旧设备历史只精确到秒，仅回填有明确起止时刻的执行。"""
+    runs = connection.execute("SELECT id, start_time, end_time FROM executions WHERE start_time IS NOT NULL AND end_time IS NOT NULL")
+    for execution_id, start, end in runs:
+        try:
+            lower, upper = (datetime.fromisoformat(stamp) for stamp in (start, end))
+        except (TypeError, ValueError):
+            continue
+        since = ceil((lower if lower.tzinfo else lower.replace(tzinfo=timezone.utc)).timestamp())
+        until = floor((upper if upper.tzinfo else upper.replace(tzinfo=timezone.utc)).timestamp())
+        for table, address, value in (
+            ("furnace_metrics_recent", "NULL", "pv"),
+            ("mfc_samples", "address", "flow_sccm"),
+        ):
+            connection.execute(f"""
+                INSERT INTO execution_environment_samples (execution_id, timestamp, address, value)
+                SELECT ?, strftime('%Y-%m-%dT%H:%M:%f000Z', timestamp, 'unixepoch'), {address}, {value}
+                FROM {table} WHERE timestamp BETWEEN ? AND ? AND {value} IS NOT NULL
+            """, (execution_id, since, until))

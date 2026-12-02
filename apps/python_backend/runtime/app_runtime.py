@@ -418,19 +418,21 @@ class AppRuntime:
             }
             event_type = "communication_succeeded"
             updates, event_type = self._sync_furnace_execution_from_device(updates, event_type, status, now)
+            self._record_furnace_sample(status, now)
             await self._commit_runtime_state(device, updates, event_type=event_type)
-
-            furnace_data.add_sample(
-                pv=status.get("pv", 0),
-                sv=status.get("sv", 0),
-                mv=status.get("mv", 0),
-                status_code=status.get("statusCode", 0),
-                segment=status.get("segment", 0),
-                segment_time=status.get("segmentTime", 0),
-                segment_time_set=status.get("segmentTimeSet", 0),
-            )
         elif device == "mfc":
             devices = list(status.get("devices", []))
+            for dev in devices:
+                addr = dev.get("address")
+                if addr is not None and dev.get("flowSccm") is not None and dev.get("connectionStatus", "connected") == "connected":
+                    mfc_data.add_flow_sample(
+                        address=addr, timestamp=now, gas_type=dev.get("gasType"),
+                        execution_id=self.execution.execution_id if self.execution.is_active else None,
+                        flow_sccm=dev["flowSccm"],
+                        flow_percent=dev.get("flowPercent", 0),
+                        digital_setpoint_percent=dev.get("digitalSetpointPercent", 0),
+                        active_setpoint_percent=dev.get("activeSetpointPercent", 0),
+                    )
             await self._commit_runtime_state(
                 device,
                 {
@@ -444,16 +446,6 @@ class AppRuntime:
                 },
                 event_type="communication_succeeded",
             )
-            for dev in devices:
-                addr = dev.get("address")
-                if addr is not None:
-                    mfc_data.add_flow_sample(
-                        address=addr,
-                        flow_sccm=dev.get("flowSccm", 0),
-                        flow_percent=dev.get("flowPercent", 0),
-                        digital_setpoint_percent=dev.get("digitalSetpointPercent", 0),
-                        active_setpoint_percent=dev.get("activeSetpointPercent", 0),
-                    )
         else:
             await self._commit_runtime_state(
                 device,
@@ -1169,17 +1161,19 @@ class AppRuntime:
         else:
             event_type = "furnace_command_succeeded"
 
+        self._record_furnace_sample(status, now)
         await self._commit_runtime_state("furnace", updates, event_type=event_type, now=now)
-        furnace_data.add_sample(
-            pv=status.get("pv", 0),
-            sv=status.get("sv", 0),
-            mv=status.get("mv", 0),
-            status_code=status.get("statusCode", 0),
-            segment=status.get("segment", 0),
-            segment_time=status.get("segmentTime", 0),
-            segment_time_set=status.get("segmentTimeSet", 0),
-        )
         return self._device_status_envelope("furnace")
+
+    def _record_furnace_sample(self, status: dict, now: str) -> None:
+        if status.get("pv") is None:
+            return
+        furnace_data.add_sample(
+            pv=status["pv"], sv=status.get("sv", 0), mv=status.get("mv", 0),
+            status_code=status.get("statusCode", 0), segment=status.get("segment", 0),
+            segment_time=status.get("segmentTime", 0), segment_time_set=status.get("segmentTimeSet", 0),
+            timestamp=now, execution_id=self.execution.execution_id if self.execution.is_active else None,
+        )
 
     async def furnace_external_action(self, action: str, execution_id: str | None = None) -> dict:
         """确认由工作流线程直接写入的 Furnace 运行命令。
@@ -1494,7 +1488,7 @@ def _seconds_between(start_iso: str | None, end_iso: str) -> float:
 
 
 def _utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    return datetime.now(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
 
 
 def _new_runtime_state(device: str) -> dict:

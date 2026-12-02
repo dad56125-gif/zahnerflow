@@ -6,6 +6,7 @@ import threading
 from fastapi import APIRouter, HTTPException
 
 from database import db
+from report_service import read_json
 import workflow_features
 from workflow_repository import (
     resolve_or_create_workflow,
@@ -113,7 +114,7 @@ def get_workflow_executions(id: str, limit: int = 3, offset: int = 0):
 
     rows = db.conn.execute(
         """
-        SELECT e.id as execution_id, e.status, e.start_time, e.end_time, e.duration, e.error,
+        SELECT e.id as execution_id, e.status, e.start_time, e.end_time, e.duration, e.error, e.path_config,
             (SELECT COUNT(*) FROM execution_warnings w WHERE w.execution_id = e.id) as warning_count,
             (SELECT COUNT(*) FROM execution_artifacts a WHERE a.execution_id = e.id) as artifact_count
         FROM executions e
@@ -128,6 +129,7 @@ def get_workflow_executions(id: str, limit: int = 3, offset: int = 0):
     for r in rows:
         items.append({
             "id": r["execution_id"],
+            "individualName": read_json(r["path_config"], {}).get("individualName") or "",
             "status": r["status"],
             "startedAt": r["start_time"],
             "endedAt": r["end_time"],
