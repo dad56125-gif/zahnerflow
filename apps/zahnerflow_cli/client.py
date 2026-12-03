@@ -1,6 +1,7 @@
 """Small standard-library JSON transport shared by CLI commands."""
 
 import json
+from http.client import HTTPException
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
@@ -41,12 +42,12 @@ class RuntimeClient:
         except HTTPError as error:
             try:
                 detail = json.loads(error.read().decode("utf-8")).get("detail")
-            except (ValueError, AttributeError):
+            except (ValueError, AttributeError, HTTPException, OSError):
                 detail = None
             message = detail.get("message", str(error.reason)) if isinstance(detail, dict) else detail if isinstance(detail, str) else str(error.reason)
             code = detail.get("code", f"HTTP_{error.code}") if isinstance(detail, dict) else f"HTTP_{error.code}"
             raise CommandError(code, message, status=error.code, details=detail) from error
-        except (URLError, TimeoutError, OSError) as error:
+        except (HTTPException, URLError, OSError) as error:
             raise CommandError("CONNECTION_ERROR", f"Cannot reach {self.base_url}: {error}", exit_code=4) from error
         except (ValueError, UnicodeError) as error:
             raise CommandError("INVALID_RESPONSE", "Runtime returned invalid JSON", exit_code=4) from error

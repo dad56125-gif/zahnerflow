@@ -1,6 +1,6 @@
 {
   "name": "zahnerflow-monorepo",
-  "version": "2.16.4",
+  "version": "2.16.5",
   "description": "ZahnerFlow 电化学工作流管理系统",
   "private": true,
   "scripts": {

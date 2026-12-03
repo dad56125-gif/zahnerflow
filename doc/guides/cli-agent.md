@@ -82,7 +82,7 @@ uv run zahnerflow report exec_...
 
 `run --file` 复用实验文件时，电极面积属于文件中指定的项目和样品。用 `--project` 或 `--sample` 换成其他项目或样品后，旧面积应清空；要用新面积，请在同一文件中填写新项目、样品及 `pathConfig.electrodeAreaCm2`。
 
-`watch` 首次遇到执行后固定该 ID，因此后续 reset/新执行不会让观察对象悄悄变更。`--until-terminal` 的超时不会取消实验。
+`watch` 首次遇到执行后固定该 ID，因此后续 reset/新执行不会让观察对象悄悄变更。`--duration` 包括等待和读取响应的时间，只输出在期限内收全的快照。普通观察到期退出码为 0，`--until-terminal` 在期限内未观察到终态时返回 `WATCH_TIMEOUT`，退出码为 4。需要观察短实验时，把 `--interval` 设得比观察时长短。观察器退出后，实验继续按原计划运行。
 
 ## 设备与其他能力
 

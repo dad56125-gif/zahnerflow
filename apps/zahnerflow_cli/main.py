@@ -8,7 +8,9 @@ import math
 from importlib.metadata import version
 import os
 from pathlib import Path
+from queue import Empty, Queue
 import sys
+from threading import TIMEOUT_MAX, Thread
 import time
 from urllib.parse import quote, urlencode
 
@@ -99,31 +101,57 @@ def execution_id(client, requested=None):
     return quote(snapshot["executionId"], safe="")
 
 
+def read_watch_responses(client, paths, samples):
+    for path in iter(paths.get, None):
+        try:
+            snapshot = client.request("GET", path)
+        except Exception as error:
+            samples.put((time.monotonic(), error))
+            return
+        samples.put((time.monotonic(), snapshot))
+
+
 def watch_execution(client, args):
     deadline = time.monotonic() + args.duration
+    paths, samples = Queue(), Queue()
+    # Socket timeouts limit idle reads. A slow but continuous response can outlast the watch.
+    Thread(target=read_watch_responses, args=(client, paths, samples), daemon=True).start()
     pinned = args.execution
     previous = None
-    while True:
-        # Bound each request by the remaining watch duration, too.
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            if args.until_terminal:
-                raise CommandError("WATCH_TIMEOUT", "Execution did not reach a terminal state within the observation duration", exit_code=4)
-            return
-        client.timeout = min(args.timeout, remaining)
-        path = f"/api/executions/{quote(pinned, safe='')}" if pinned else "/api/runtime/snapshot"
-        snapshot = client.request("GET", path)
-        if not pinned and snapshot.get("executionId"):
-            pinned = snapshot["executionId"]
-        comparable = {key: value for key, value in snapshot.items() if key not in {"timestamp", "snapshotSequence"}}
-        if comparable != previous:
-            emit(snapshot)
-            previous = comparable
-        if args.until_terminal and snapshot.get("status") in {"completed", "failed", "cancelled"}:
-            if snapshot["status"] != "completed":
-                raise CommandError("EXECUTION_" + snapshot["status"].upper(), snapshot.get("error") or snapshot["status"], exit_code=3)
-            return
-        time.sleep(min(args.interval, max(0, deadline - time.monotonic())))
+    try:
+        while time.monotonic() < deadline:
+            paths.put(f"/api/executions/{quote(pinned, safe='')}" if pinned else "/api/runtime/snapshot")
+            while (remaining := deadline - time.monotonic()) > 0:
+                try:
+                    received, snapshot = samples.get(timeout=min(remaining, TIMEOUT_MAX))
+                    break
+                except Empty:
+                    continue
+            else:
+                break
+            if received > deadline:
+                break
+            if isinstance(snapshot, Exception):
+                raise snapshot
+            if not isinstance(snapshot, dict) or not isinstance(snapshot.get("status"), str):
+                raise CommandError("INVALID_RESPONSE", "Runtime returned an invalid execution snapshot", exit_code=4)
+            observed_id = snapshot.get("executionId")
+            if observed_id is not None and not isinstance(observed_id, str):
+                raise CommandError("INVALID_RESPONSE", "Runtime returned an invalid execution ID", exit_code=4)
+            pinned = pinned or observed_id
+            comparable = {key: value for key, value in snapshot.items() if key not in {"timestamp", "snapshotSequence"}}
+            if comparable != previous:
+                emit(snapshot)
+                previous = comparable
+            if args.until_terminal and snapshot["status"] in {"completed", "failed", "cancelled"}:
+                if snapshot["status"] != "completed":
+                    raise CommandError("EXECUTION_" + snapshot["status"].upper(), snapshot.get("error") or snapshot["status"], exit_code=3)
+                return
+            time.sleep(min(args.interval, max(0, deadline - time.monotonic())))
+    finally:
+        paths.put(None)
+    if args.until_terminal:
+        raise CommandError("WATCH_TIMEOUT", "No terminal state observed within the observation duration", exit_code=4)
 
 
 def dispatch(client, args):
@@ -201,6 +229,9 @@ def main(argv=None):
         emit({"error": {"code": "INTERRUPTED", "message": "Client interrupted; server execution continues"}}, error=True)
         return 130
     except BrokenPipeError:
+        # Prevent Python's final stdout flush from writing to the closed pipe again.
+        with open(os.devnull, "wb") as sink:
+            os.dup2(sink.fileno(), sys.stdout.fileno())
         return 0
 
 
