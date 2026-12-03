@@ -120,10 +120,11 @@ export const ReportGeneratorModal: React.FC<ReportGeneratorModalProps> = ({
   const [mapReloadKey, setMapReloadKey] = useState(0);
   const [favoriteUpdatingIds, setFavoriteUpdatingIds] = useState<Set<string>>(new Set());
   const [loadingWorkflowId, setLoadingWorkflowId] = useState<string | null>(null);
-  const [renamingWorkflowId, setRenamingWorkflowId] = useState<string | null>(null);
-  const [renameValue, setRenameValue] = useState('');
-  const [renameSaving, setRenameSaving] = useState(false);
-  const [workflowActionMessage, setWorkflowActionMessage] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState<{ id: string; value: string; saving: boolean } | null>(null);
+  const [actionMessages, setActionMessages] = useState<Record<string, string>>({});
+  const setWorkflowActionMessage = useCallback((id: string, message: string) => {
+    setActionMessages(current => ({ ...current, [id]: message }));
+  }, []);
 
   const [reportRecordsByRunId, setReportRecordsByRunId] = useState<Record<string, ExecutionReport>>({});
   const [reportLoading, setReportLoading] = useState(false);
@@ -136,6 +137,8 @@ export const ReportGeneratorModal: React.FC<ReportGeneratorModalProps> = ({
     setWorkflowDefinitionsById({});
     setReportRecordsByRunId({});
     setCompareIds([]);
+    setRenameDraft(null);
+    setActionMessages({});
     setWorkflowMap(null);
     setSelectedWorkflowId(null);
     setSelectedRunId(null);
@@ -183,12 +186,11 @@ export const ReportGeneratorModal: React.FC<ReportGeneratorModalProps> = ({
   }, [isOpen, loadWorkflowSummaries, invalidateRecordCaches]);
 
   useEffect(() => {
-    if (!isOpen || visibleWorkflowSummaries.length === 0) return;
-    const selectedStillVisible = selectedWorkflowId
-      ? visibleWorkflowSummaries.some((workflow) => workflow.id === selectedWorkflowId)
-      : false;
-    if (!selectedStillVisible) {
-      setSelectedWorkflowId(visibleWorkflowSummaries[0].id);
+    if (!isOpen) return;
+    const nextId = visibleWorkflowSummaries.some((workflow) => workflow.id === selectedWorkflowId)
+      ? selectedWorkflowId : visibleWorkflowSummaries[0]?.id ?? null;
+    if (selectedWorkflowId !== nextId) {
+      setSelectedWorkflowId(nextId);
       setSelectedRunId(null);
       setRightMode(mode => mode === 'compare' ? mode : 'definition');
     }
@@ -402,49 +404,44 @@ export const ReportGeneratorModal: React.FC<ReportGeneratorModalProps> = ({
   }, []);
 
   const beginRenameWorkflow = useCallback((wf: WorkflowDefinition) => {
-    setRenamingWorkflowId(wf.id);
-    setRenameValue(displayWorkflowName(wf.name) || wf.name || '');
-    setWorkflowActionMessage(null);
-  }, []);
+    setRenameDraft({ id: wf.id, value: displayWorkflowName(wf.name) || wf.name || '', saving: false });
+    setWorkflowActionMessage(wf.id, '');
+  }, [setWorkflowActionMessage]);
 
-  const cancelRenameWorkflow = useCallback(() => {
-    setRenamingWorkflowId(null);
-    setRenameValue('');
-  }, []);
-
-  const saveWorkflowName = useCallback(async (wfId: string) => {
-    const nextName = renameValue.trim();
+  const saveWorkflowName = useCallback(async () => {
+    if (!renameDraft || renameDraft.saving) return;
+    const { id, value } = renameDraft;
+    const nextName = value.trim();
     if (!nextName) {
-      setWorkflowActionMessage('工作流名称不能为空');
+      setWorkflowActionMessage(id, '工作流名称不能为空');
       return;
     }
 
-    setRenameSaving(true);
-    setWorkflowActionMessage(null);
+    const pending = { ...renameDraft, saving: true };
+    setRenameDraft(pending);
+    setWorkflowActionMessage(id, '');
     try {
-      const response = await runtimeClient.workflows.updateName(wfId, nextName);
+      const response = await runtimeClient.workflows.updateName(id, nextName);
       updateWorkflowNameState(response.id, response.name, response.updatedAt);
-      setRenamingWorkflowId(null);
-      setRenameValue('');
-      setWorkflowActionMessage('名称已更新');
+      setRenameDraft(current => current === pending ? null : current);
+      setWorkflowActionMessage(id, '名称已更新');
     } catch (err) {
       console.error('更新工作流名称失败:', err);
-      setWorkflowActionMessage(err instanceof Error ? err.message : '名称更新失败');
-    } finally {
-      setRenameSaving(false);
+      setRenameDraft(current => current === pending ? renameDraft : current);
+      setWorkflowActionMessage(id, err instanceof Error ? err.message : '名称更新失败');
     }
-  }, [renameValue, updateWorkflowNameState]);
+  }, [renameDraft, setWorkflowActionMessage, updateWorkflowNameState]);
 
   const handleToggleFavorite = useCallback(async (wfId: string) => {
     if (favoriteUpdatingIds.has(wfId)) return;
     setFavoriteUpdatingIds((current) => new Set(current).add(wfId));
-    setWorkflowActionMessage(null);
+    setWorkflowActionMessage(wfId, '');
     try {
       const response = await runtimeClient.workflows.toggleFavorite<{ id: string; isFavorite: boolean }>(wfId);
       updateWorkflowFavoriteState(wfId, Boolean(response.isFavorite));
     } catch (err) {
       console.error('切换收藏状态失败:', err);
-      setWorkflowActionMessage('收藏状态更新失败');
+      setWorkflowActionMessage(wfId, '收藏状态更新失败');
     } finally {
       setFavoriteUpdatingIds((current) => {
         const next = new Set(current);
@@ -452,12 +449,12 @@ export const ReportGeneratorModal: React.FC<ReportGeneratorModalProps> = ({
         return next;
       });
     }
-  }, [favoriteUpdatingIds, updateWorkflowFavoriteState]);
+  }, [favoriteUpdatingIds, setWorkflowActionMessage, updateWorkflowFavoriteState]);
 
   const handleLoadWorkflowToCanvas = useCallback(async (wfId: string) => {
-    if (!selectCanvasEditable(useExecutionStore.getState())) { setWorkflowActionMessage('运行中不能替换画布'); return; }
+    if (!selectCanvasEditable(useExecutionStore.getState())) { setWorkflowActionMessage(wfId, '运行中不能替换画布'); return; }
     setLoadingWorkflowId(wfId);
-    setWorkflowActionMessage(null);
+    setWorkflowActionMessage(wfId, '');
     try {
       const workflowData = await runtimeClient.workflows.get<WorkflowDefinition>(wfId);
       if (!selectCanvasEditable(useExecutionStore.getState())) throw new Error('实验已启动，不能替换画布');
@@ -466,15 +463,15 @@ export const ReportGeneratorModal: React.FC<ReportGeneratorModalProps> = ({
       setNodes(canvasNodes);
       selectNode(null);
       setDraftWorkflowName(displayWorkflowName(workflowData.name));
-      setWorkflowActionMessage('已加载到画布');
+      setWorkflowActionMessage(wfId, '已加载到画布');
       onClose();
     } catch (err) {
       console.error('加载历史工作流失败:', err);
-      setWorkflowActionMessage(err instanceof Error ? err.message : '加载到画布失败');
+      setWorkflowActionMessage(wfId, err instanceof Error ? err.message : '加载到画布失败');
     } finally {
       setLoadingWorkflowId(null);
     }
-  }, [onClose, selectNode, setDraftWorkflowName, setNodes]);
+  }, [onClose, selectNode, setDraftWorkflowName, setNodes, setWorkflowActionMessage]);
 
   // ── 导出 ──
   const handleExportPdf = async () => {
@@ -552,10 +549,10 @@ export const ReportGeneratorModal: React.FC<ReportGeneratorModalProps> = ({
 
   // ── 右侧：workflow definition 面板 ──
   const renderDefinitionPanel = () => {
-    if (defLoading && !workflowDefinition) {
+    if (selectedWorkflowId && defLoading && !workflowDefinition) {
       return <div className="report-modal__feedback"><span className="spinner" /><span>加载工作流定义中...</span></div>;
     }
-    if (defError) {
+    if (selectedWorkflowId && defError && !workflowDefinition) {
       return <div className="report-modal__feedback report-modal__feedback--error">{defError}</div>;
     }
     if (!workflowDefinition) {
@@ -566,7 +563,8 @@ export const ReportGeneratorModal: React.FC<ReportGeneratorModalProps> = ({
     const visibleName = displayWorkflowName(wf.name);
     const isFavoriteUpdating = favoriteUpdatingIds.has(wf.id);
     const isLoadingWorkflow = loadingWorkflowId === wf.id;
-    const isRenaming = renamingWorkflowId === wf.id;
+    const isRenaming = renameDraft?.id === wf.id;
+    const workflowActionMessage = actionMessages[wf.id];
     const systemSummary = buildWorkflowSystemSummary(wf.nodes || []);
 
     return (
@@ -577,11 +575,12 @@ export const ReportGeneratorModal: React.FC<ReportGeneratorModalProps> = ({
               <div className="report__rename">
                 <input
                   className="input report__rename-input"
-                  value={renameValue}
-                  onChange={(e) => setRenameValue(e.target.value)}
+                  value={renameDraft.value}
+                  disabled={renameDraft.saving}
+                  onChange={(e) => setRenameDraft({ ...renameDraft, value: e.target.value })}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter') void saveWorkflowName(wf.id);
-                    if (e.key === 'Escape') cancelRenameWorkflow();
+                    if (e.key === 'Enter') void saveWorkflowName();
+                    if (e.key === 'Escape') setRenameDraft(null);
                   }}
                   autoFocus
                   maxLength={80}
@@ -597,16 +596,16 @@ export const ReportGeneratorModal: React.FC<ReportGeneratorModalProps> = ({
                   <button
                     type="button"
                     className="btn btn--sm btn--primary"
-                    onClick={() => void saveWorkflowName(wf.id)}
-                    disabled={renameSaving}
+                    onClick={() => void saveWorkflowName()}
+                    disabled={renameDraft.saving}
                   >
                     保存
                   </button>
                   <button
                     type="button"
                     className="btn btn--sm btn--secondary"
-                    onClick={cancelRenameWorkflow}
-                    disabled={renameSaving}
+                    onClick={() => setRenameDraft(null)}
+                    disabled={renameDraft.saving}
                   >
                     取消
                   </button>
@@ -704,7 +703,7 @@ export const ReportGeneratorModal: React.FC<ReportGeneratorModalProps> = ({
     if (reportLoading && !reportData) {
       return <div className="report-modal__feedback"><span className="spinner" /><span>加载报告数据中...</span></div>;
     }
-    if (reportError) {
+    if (reportError && !reportData) {
       return <div className="report-modal__feedback report-modal__feedback--error">{reportError}</div>;
     }
     if (!reportData) {
