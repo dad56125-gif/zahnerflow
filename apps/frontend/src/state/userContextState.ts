@@ -6,11 +6,12 @@ export type User = UserProfile;
 
 export interface UserContextValue {
   currentUser: string;
+  currentProfileId: string;
   setCurrentUser: (user: string) => void;
   users: User[];
   usersLoadError: string | null;
   createUser: (userData: { user: string; email?: string }) => Promise<User>;
-  deleteUser: (user: string) => Promise<boolean>;
+  deleteUser: (profile: User) => Promise<boolean>;
   filePathConfig: FilePathConfig;
   setFilePathConfig: (config: FilePathConfig, options?: { persist?: boolean }) => void;
   clearSample: () => void;

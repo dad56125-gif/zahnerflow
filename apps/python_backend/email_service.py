@@ -68,11 +68,8 @@ class EmailService:
         except Exception as e:
             logger.error(f"Email send failed: {e}")
 
-    async def send_test_email(self, user: str) -> dict:
+    async def send_test_email(self, config: dict) -> dict:
         """发送测试邮件"""
-        config = self._get_user_notification_config(user)
-        if not config:
-            return {"success": False, "message": "No notification config found"}
         if not config.get("smtpServer") or not config.get("smtpUser") or not config.get("smtpPassword"):
             return {"success": False, "message": "SMTP config incomplete"}
         if not config.get("email"):

@@ -225,6 +225,10 @@ class RuntimeSocket {
 
 export const runtimeSocket = new RuntimeSocket();
 
+function userPath(user: string) {
+  return `/api/${encodeURIComponent(`users/${user}`)}`;
+}
+
 function furnacePresetPath(name: string) {
   // Encode the device subpath together so a preset named "." or ".." stays a name in the browser.
   return `/api/devices/furnace/${encodeURIComponent(`presets/${name}`)}`;
@@ -322,12 +326,12 @@ export const runtimeClient = {
   users: {
     create: <T = CreateUserResponse>(body: RequestBody) => post<T>('/api/users', body),
     list: <T = UserListResponse>() => get<T>('/api/users'),
-    delete: <T = { success: boolean; message: string }>(user: string) => del<T>(`/api/users/${encodeURIComponent(user)}`),
-    getSettings: <T = UserSettingsResponse>(user: string) => get<T>(`/api/users/${encodeURIComponent(user)}/settings`),
-    saveSettings: <T>(user: string, settings: RequestBody) => put<T>(`/api/users/${encodeURIComponent(user)}/settings`, settings),
-    saveSettingsSection: <T>(user: string, section: string, value: RequestBody) =>
-      put<T>(`/api/users/${encodeURIComponent(user)}/settings/${encodeURIComponent(section)}`, value),
-    testEmail: <T>(user: string) => post<T>(`/api/users/${encodeURIComponent(user)}/settings/test-email`),
+    delete: <T = { success: boolean; message: string }>(user: string, profileId: string) => del<T>(userPath(user), { profileId }),
+    getSettings: <T = UserSettingsResponse>(user: string, profileId: string) => get<T>(`${userPath(user)}/settings`, { profileId }),
+    saveSettings: <T>(user: string, settings: RequestBody, profileId: string) => put<T>(`${userPath(user)}/settings`, settings, { profileId }),
+    saveSettingsSection: <T>(user: string, section: string, value: RequestBody, profileId: string) =>
+      put<T>(`${userPath(user)}/settings/${encodeURIComponent(section)}`, value, { profileId }),
+    testEmail: <T>(user: string, profileId: string) => post<T>(`${userPath(user)}/settings/test-email`, undefined, { profileId }),
   },
 
   files: {
