@@ -1,10 +1,10 @@
-"""数据库结构与首版迁移。列定义只维护于 TABLES，升级不改写历史实验数据。"""
+"""数据库结构与版本迁移。列定义统一维护于 TABLES。"""
 
 import sqlite3
 from datetime import datetime, timezone
 from math import ceil, floor
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 TABLES: dict[str, tuple[str, ...]] = {
     'workflows': (
@@ -183,7 +183,7 @@ SCHEMA_OBJECTS = (
 
 
 def migrate(connection: sqlite3.Connection) -> int:
-    """在一个事务中迁移数据库结构；升级不改写历史实验数据。"""
+    """在一个事务中升级数据库。"""
     version = connection.execute("PRAGMA user_version").fetchone()[0]
     if version > SCHEMA_VERSION:
         raise RuntimeError(f"数据库版本 {version} 高于应用支持的 {SCHEMA_VERSION}")
@@ -211,6 +211,19 @@ def migrate(connection: sqlite3.Connection) -> int:
         # 必须在补列之后创建索引，旧库可能尚无被索引的新字段。
         for statement in SCHEMA_OBJECTS:
             connection.execute(statement)
+        if version < 4:
+            # 旧版恢复为执行和活动工步写入了相同的重启时刻。
+            reason = "RUNTIME_RESTARTED: 后端重启，上一进程中的执行无法继续"
+            connection.execute(
+                "UPDATE execution_steps SET ended_at = NULL WHERE status = 'failed' AND error = ? "
+                "AND actual_seconds IS NULL AND (execution_id, ended_at) IN "
+                "(SELECT id, end_time FROM executions WHERE status = 'failed' AND error = ?)",
+                (reason, reason),
+            )
+            connection.execute(
+                "UPDATE executions SET end_time = NULL, duration = NULL WHERE status = 'failed' AND error = ?",
+                (reason,),
+            )
         if version < 3:
             _backfill_environment(connection)
         connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")

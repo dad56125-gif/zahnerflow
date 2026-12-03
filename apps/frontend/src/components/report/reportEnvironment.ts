@@ -10,27 +10,28 @@ export interface EnvironmentStep {
   index: number;
   label: string;
   start: number;
-  end: number;
+  end: number | null;
 }
 
 export const environmentKey = 'environment-history';
 type Point = [number, number];
 
 export function buildEnvironmentView(report: ExecutionReport) {
+  const executionEnd = report.executionMetadata.endedAt ? Date.parse(report.executionMetadata.endedAt) : null;
   const steps: EnvironmentStep[] = report.unrolledSteps.flatMap(step => {
     if (!step.startedAt || step.nodeType === 'startup' || step.nodeType === 'shutdown') return [];
     const start = Date.parse(step.startedAt);
-    const end = Date.parse(step.endedAt ?? report.generatedAt);
-    if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return [];
+    const end = step.endedAt ? Date.parse(step.endedAt) : executionEnd;
+    if (!Number.isFinite(start) || (end != null && (!Number.isFinite(end) || end < start))) return [];
     return [{ index: step.unrolledIndex, label: `#${step.unrolledIndex + 1} ${getNodeDisplayName(step.nodeType ?? '')}`, start, end }];
   });
   const chart = environmentChart(report.environmentSnapshot, steps, Date.parse(report.executionMetadata.startedAt),
-    Date.parse(report.executionMetadata.endedAt ?? report.generatedAt));
+    executionEnd);
   return chart && { steps, chart };
 }
 
 export function environmentChart(history: ExecutionReport['environmentSnapshot'], steps: EnvironmentStep[],
-  start: number, end: number, title = '炉温与气体流量', marker?: number): ReportChartImage | undefined {
+  start: number, end: number | null, title = '炉温与气体流量', marker?: number): ReportChartImage | undefined {
   if (!history?.furnaceSamples.length && !history?.mfcSamples.length) return;
 
   const temperature: Point[] = [];
@@ -58,7 +59,6 @@ export function environmentChart(history: ExecutionReport['environmentSnapshot']
       name, unit: 'sccm', data, axis: temperature.length ? 1 : 0,
     })),
   ];
-  const bounds = { min: start, max: Math.max(start + 1, end) };
   const chart: ReportChartImage = {
     key: environmentKey, title, group: '实验环境',
     pointCount: traces.reduce((count, trace) => count + trace.data.length, 0),
@@ -67,14 +67,14 @@ export function environmentChart(history: ExecutionReport['environmentSnapshot']
       legend: { type: 'scroll', top: 6, left: 12, right: 12 },
       xAxis: { type: 'time', name: steps.length === 1 && title === steps[0].label ? title : '采样时间', nameLocation: 'middle', nameGap: 30,
         splitNumber: 4, axisLabel: { hideOverlap: true },
-        ...(Number.isFinite(bounds.min) && bounds.max > bounds.min ? bounds : {}) },
+        ...(Number.isFinite(start) ? { min: start, max: end == null ? 'dataMax' : Math.max(start + 1, end) } : {}) },
       yAxis: [...(temperature.length ? ['炉温 (°C)'] : []), ...(flows.size ? ['流量 (sccm)'] : [])]
         .map(name => ({ type: 'value', name, scale: true })),
       tooltip: { trigger: 'item', renderMode: 'richText', confine: true,
         formatter: (item: {seriesIndex: number; value: Point}) => {
           const trace = traces[item.seriesIndex];
           const [time, value] = item.value;
-          const step = steps.find(s => s.start <= time && time <= s.end);
+          const step = steps.find(s => s.start <= time && (s.end == null || time <= s.end));
           return [new Date(time).toLocaleString(), step?.label, `${trace.name}  ${value} ${trace.unit}`].filter(Boolean).join('\n');
         } },
       series: traces.map((trace, index) => ({ type: 'scatter', name: trace.name, data: trace.data,

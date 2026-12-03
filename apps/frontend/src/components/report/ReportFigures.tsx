@@ -34,7 +34,7 @@ export function ReportFigures({ report }: { report: ReportData }) {
     const step = steps.find(s => s.index === index);
     if (!step) return;
     const time = seconds == null ? NaN : step.start + seconds * 1000;
-    setFocus({ step, time: time >= step.start && time <= step.end ? time : undefined });
+    setFocus({ step, time: time >= step.start && (step.end == null || time <= step.end) ? time : undefined });
     section.current?.scrollIntoView({ block: 'nearest' });
   };
   return <>

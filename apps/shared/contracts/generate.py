@@ -406,7 +406,7 @@ def generate(output_dir: str | None = None):
         f.write("\n".join(index_content))
     print(f"  Generated: contracts/index.ts")
 
-    print(f"\n✅ All types generated to: {output_dir}")
+    print(f"\nAll types generated to: {output_dir}")
 
 
 
@@ -425,9 +425,9 @@ if __name__ == "__main__":
                 if expected != actual:
                     drifted.append(name)
             if drifted:
-                print(f"❌ 契约派生文件已漂移，请重新运行 generate.py: {', '.join(drifted)}")
+                print(f"契约派生文件已漂移，请重新运行 generate.py: {', '.join(drifted)}")
                 sys.exit(1)
-            print("✅ 契约派生文件一致性检查通过")
+            print("契约派生文件一致性检查通过")
     else:
-        print("🔄 Generating TypeScript types from Pydantic models...\n")
+        print("Generating TypeScript types from Pydantic models...\n")
         generate()

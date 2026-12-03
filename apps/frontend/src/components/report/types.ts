@@ -19,8 +19,8 @@ export interface ReportData {
   status: 'completed' | 'failed' | 'cancelled' | 'running' | 'pending';
   error?: string;
   startTime: string;
-  endTime: string;
-  durationSeconds: number;
+  endTime: string | null;
+  durationSeconds: number | null;
   generatedAt: string;
   warnings: number;
   artifacts: number;
@@ -108,7 +108,7 @@ export interface RunSummary {
   status: 'completed' | 'failed' | 'cancelled' | 'running' | 'pending';
   startedAt: string;
   endedAt: string | null;
-  durationMs: number;
+  durationMs: number | null;
   error?: string | null;
   warningCount: number;
   artifactCount: number;

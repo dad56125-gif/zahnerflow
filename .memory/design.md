@@ -196,7 +196,7 @@ Furnace 总时间显示只做前端派生：运行中显示 `accumulatedRunSecon
 
 诊断导出：`GET /api/runtime/diagnostics` 由现有运行时读取缓存与 SQLite；指定 `executionId` 只读取该次历史执行，未知身份返回 404。通知和实验记录通过同一 `runtimeClient` 下载本地 JSON，不对外发送。历史步骤失败可以跨重置和重启读取；设备快照明确是导出时状态，通信日志明确是当前进程日志且无法归属单次执行。字段白名单、文本脱敏和条数上限限制导出内容，不收集用户设置、完整路径和原始曲线；不轮询设备、不新增数据库结构。
 
-当前规则：工作流执行是本地单用户状态机，同一时间只允许一个活跃执行。共享契约定义 `idle`、`running`、`paused`、`cancelling`、`completed`、`failed`、`cancelled` 七个 phase。`apps/shared/contracts/workflow.py` 的 `EXECUTION_PHASE_SPECS` 定义分组与允许命令，后端据此构造 `EXECUTION_PHASES`，前端从生成的同名常量构造 `executionPhases` 并补充展示文字和颜色。`running`、`paused`、`cancelling` 是活跃态，`completed`、`failed`、`cancelled` 是终态。暂停、恢复和取消命令必须命中当前 execution id 并符合当前 phase。终态保留 execution id、当前步骤、节点计时、循环进度、结果和测量曲线，只有显式重置才回到 `idle` 并清空这些数据；终态未重置前不得创建下一条 execution 记录。命令请求中的 pending/error 与后端业务 phase 分开保存，不得用乐观前端状态伪造后端 phase。执行启动必须接收后端生成的 `ExecutionPlan`，执行引擎只消费计划中的步骤，不在执行过程中重新展开工作流。执行引擎的 Furnace 温度节点可以负责协议写入和等待，但成功写入运行/停止命令后必须通过 `AppRuntime` 确认设备运行快照。执行创建、取消、重置、运行中快照和刷新接管都以后端为准；快照携带 `nodeTimings`、`loopProgress` 和 `results`，用于恢复每个展开节点的生命周期、当前循环和结果；启动失败必须关闭已创建的 SQLite execution 记录，不能遗留 `running`。正常生命周期关闭时请求停止并将当前执行收口为 `failed`，强制终止可能留下活动记录；后端启动时必须将上一进程遗留的 `running`、`paused`、`cancelling` 执行及其活动步骤收口为 `failed`，不提供跨进程续跑。
+当前规则：工作流执行是本地单用户状态机，同一时间只允许一个活跃执行。共享契约定义 `idle`、`running`、`paused`、`cancelling`、`completed`、`failed`、`cancelled` 七个 phase。`apps/shared/contracts/workflow.py` 的 `EXECUTION_PHASE_SPECS` 定义分组与允许命令，后端据此构造 `EXECUTION_PHASES`，前端从生成的同名常量构造 `executionPhases` 并补充展示文字和颜色。`running`、`paused`、`cancelling` 是活跃态，`completed`、`failed`、`cancelled` 是终态。暂停、恢复和取消命令必须命中当前 execution id 并符合当前 phase。终态保留 execution id、当前步骤、节点计时、循环进度、结果和测量曲线，只有显式重置才回到 `idle` 并清空这些数据；终态未重置前不得创建下一条 execution 记录。命令请求中的 pending/error 与后端业务 phase 分开保存，不得用乐观前端状态伪造后端 phase。执行启动必须接收后端生成的 `ExecutionPlan`，执行引擎只消费计划中的步骤，不在执行过程中重新展开工作流。执行引擎的 Furnace 温度节点可以负责协议写入和等待，但成功写入运行/停止命令后必须通过 `AppRuntime` 确认设备运行快照。执行创建、取消、重置、运行中快照和刷新接管都以后端为准；快照携带 `nodeTimings`、`loopProgress` 和 `results`，用于恢复每个展开节点的生命周期、当前循环和结果；启动失败必须关闭已创建的 SQLite execution 记录，不能遗留 `running`。正常生命周期关闭时请求停止并将当前执行收口为 `failed`，强制终止可能留下活动记录；后端启动时必须将上一进程遗留的 `running`、`paused`、`cancelling` 执行及其活动步骤收口为 `failed`，不提供跨进程续跑。中断的执行及活动工步保留起始时间，结束时间与耗时记为空；已完成工步保留实测值。
 
 归属文件：`apps/shared/contracts/workflow.py`、`apps/python_backend/runtime/execution_semantics.py`、`apps/python_backend/runtime/execution_engine.py`、`apps/python_backend/runtime/execution_control.py`、`apps/python_backend/runtime/node_executors.py`、`apps/python_backend/runtime/app_runtime.py`、`apps/python_backend/runtime/execution_planner.py`、`apps/python_backend/routers/executions.py`、`apps/frontend/src/state/executionStateModel.ts`、`apps/frontend/src/state/executionStateBridge.ts`、`apps/frontend/src/App.tsx`。
 
@@ -260,7 +260,7 @@ Furnace ETA 规则：点变温的程序段时间与节点 ETA 是两个独立事
 
 ## [数据-SQLite]
 
-当前规则：SQLite 结构只在 `database_schema.py` 的列定义中维护，新建与旧库补列引用同一定义。`PRAGMA user_version` 保存独立迁移版本，当前为 3。v3 增加按执行保存实测环境采样的表，升级时按旧执行的明确起止时间回填仍留存的实测值。v2 迁移移除了未使用的 `hooks`、`furnace_events`、`furnace_metrics_archive` 空表与索引，并将 `furnace_history_view` 收敛至 `furnace_metrics_recent`。升级在事务中执行，失败回滚，拒绝未来版本。现有业务表、数据和物理列名保持不变；`/health` 报告 `schema_version`。SQLite 是本地持久化边界，保存工作流定义、执行记录、执行步骤、设备采样、ETA 样本、工作流相似索引，以及 `device_runtime_state` 运行时最后快照和 `device_runtime_events` 后端确认的生命周期事件。桌面端数据库只有一个由 Electron 确定的数据目录；Python 打开数据库后通过 `/health` 报告 `data_dir` 和 `database_path`。运行时恢复只恢复业务记录；进程重启后物理连接、设备对象、扫描 session、Promise 和轮询器一律从空状态开始，重启前仍为活动态的 Furnace 程序标记为错误，不把未知离线时间计入业务时间。
+当前规则：SQLite 结构只在 `database_schema.py` 的列定义中维护，新建与旧库补列引用同一定义。`PRAGMA user_version` 保存独立迁移版本，当前为 4。v4 清除旧版恢复逻辑写入的重启时间及其推算耗时，仅匹配带原恢复错误的失败记录。v3 增加按执行保存实测环境采样的表，升级时按旧执行的明确起止时间回填仍留存的实测值。v2 迁移移除了未使用的 `hooks`、`furnace_events`、`furnace_metrics_archive` 空表与索引，并将 `furnace_history_view` 收敛至 `furnace_metrics_recent`。升级在事务中执行，失败回滚，拒绝未来版本。既有业务表与物理列名保持不变；`/health` 报告 `schema_version`。SQLite 是本地持久化边界，保存工作流定义、执行记录、执行步骤、设备采样、ETA 样本、工作流相似索引，以及 `device_runtime_state` 运行时最后快照和 `device_runtime_events` 后端确认的生命周期事件。桌面端数据库只有一个由 Electron 确定的数据目录；Python 打开数据库后通过 `/health` 报告 `data_dir` 和 `database_path`。运行时恢复只恢复业务记录；进程重启后物理连接、设备对象、扫描 session、Promise 和轮询器一律从空状态开始，重启前仍为活动态的 Furnace 程序标记为错误，不把未知离线时间计入业务时间。
 
 归属文件：`apps/python_backend/database.py`、`apps/python_backend/database_schema.py`。
 
@@ -345,6 +345,8 @@ Furnace 程序显示：公开程序段使用按段号递增的 DOM 顺序，在�
 禁止事项：禁止在 modal 内硬编码与桌面窗口状态冲突的顶部偏移；禁止让浮层遮挡或覆盖窗口控制按钮的交互区域。
 
 ## [报告-实验记录]
+
+中断实验没有可信的结束时间或总耗时时，预览和导出均显示“未记录”。缺少结束时间的环境图以最后一个实测点为横轴上限。
 
 跨执行对比从记录列表的执行复选框进入。每条曲线保留样品、来源执行与展开工步，EIS 使用 Nyquist 坐标，极化使用有符号的实测电流和电压。采用各执行归档的有效电极面积，原始单位与面积归一化单位分别成图。导出的 CSV 长表对应选择的曲线和图上数值。
 

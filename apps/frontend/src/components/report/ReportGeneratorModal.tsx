@@ -798,7 +798,7 @@ export const ReportGeneratorModal: React.FC<ReportGeneratorModalProps> = ({
                             <span className="report-history__run-line">
                               {run.individualName && <strong>{run.individualName}</strong>}
                               <span>{formatDateTime(run.startedAt)}</span>
-                              {run.durationMs > 0 && <span>{formatDuration(run.durationMs / 1000)}</span>}
+                              {run.durationMs != null && <span>{formatDuration(run.durationMs / 1000)}</span>}
                               <span className={`report__status ${statusClass(run.status)}`}>
                                 <StatusLabel status={run.status} />
                               </span>

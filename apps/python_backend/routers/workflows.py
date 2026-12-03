@@ -46,7 +46,7 @@ def _query_workflow_execution_stats(wf_id: str) -> dict:
             "status": latest_exec["status"],
             "startedAt": latest_exec["start_time"],
             "endedAt": latest_exec["end_time"],
-            "durationMs": latest_exec["duration"] or 0,
+            "durationMs": latest_exec["duration"],
         } if latest_exec else None,
     }
 
@@ -133,7 +133,7 @@ def get_workflow_executions(id: str, limit: int = 3, offset: int = 0):
             "status": r["status"],
             "startedAt": r["start_time"],
             "endedAt": r["end_time"],
-            "durationMs": r["duration"] or 0,
+            "durationMs": r["duration"],
             "error": r["error"],
             "warningCount": r["warning_count"],
             "artifactCount": r["artifact_count"],
@@ -190,7 +190,7 @@ def get_workflow_definition(id: str):
             "status": latest_exec["status"],
             "startedAt": latest_exec["start_time"],
             "endedAt": latest_exec["end_time"],
-            "durationMs": latest_exec["duration"] or 0,
+            "durationMs": latest_exec["duration"],
         } if latest_exec else None,
         "createdAt": wf.get("createdAt", ""),
         "updatedAt": wf.get("updatedAt", ""),
