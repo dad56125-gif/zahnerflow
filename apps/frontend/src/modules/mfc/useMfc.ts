@@ -33,8 +33,6 @@ type RuntimeMfcDeviceStatus = {
   connectionStatus?: 'connected' | 'disconnected' | 'warning' | 'error';
 };
 
-type MfcScanParams = MfcScanRequest & { address?: number };
-
 const getDefaultHistoryParams = (): HistoryQueryParams => {
   const now = new Date();
   const oneHourAgo = new Date(now.getTime() - 60 * 60 * 1000);
@@ -401,14 +399,13 @@ export function useMfc(): [MfcState, MfcControls] {
 
   const runDeviceScan = useCallback(
     async (
-      params: MfcScanRequest = {},
+      scanParams: MfcScanRequest = {},
       lifecycleToken: number = connectionAttemptIdRef.current,
     ): Promise<{ devices: MfcDeviceInfo[]; cancelled: boolean } | null> => {
       if (state.isScanning) return null;
 
       const scanRunId = scanRunIdRef.current + 1;
       scanRunIdRef.current = scanRunId;
-      const scanParams = params as MfcScanParams;
       const requestedAddress = scanParams.address;
       const rawStart = requestedAddress ?? scanParams.startAddress ?? 32;
       const rawEnd = requestedAddress ?? scanParams.endAddress ?? 80;

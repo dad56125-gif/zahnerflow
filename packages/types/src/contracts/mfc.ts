@@ -48,6 +48,14 @@ export interface MfcScanRequest {
   startAddress?: number;
   /** 结束地址 */
   endAddress?: number;
+  /** 单次扫描的目标地址 */
+  address?: number | null;
+  /** 整轮扫描的起始地址 */
+  scanStartAddress?: number | null;
+  /** 整轮扫描的结束地址 */
+  scanEndAddress?: number | null;
+  /** 单地址扫描前清除先前发现的设备 */
+  reset?: boolean;
   /** 串口号 (可选) */
   port?: string | null;
   /** 每地址超时 (毫秒) */

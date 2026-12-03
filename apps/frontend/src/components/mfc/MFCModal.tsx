@@ -236,8 +236,7 @@ export const MFCModal: React.FC<MFCModalProps> = ({
                     <div className="mfc__empty">
                       <div className="mfc__empty-icon"><UiIconSvg name="signal" /></div>
                       <h4><SpacedCjkText text="未发现MFC设备" /></h4>
-                      <p><SpacedCjkText text="正在扫描端口设备..." /></p>
-                      <span className="mfc__empty-hint"><SpacedCjkText text="长时间无响应请检查连接" /></span>
+                      <p><SpacedCjkText text="请检查设备电源和接线，然后点击“重新扫描”。" /></p>
                     </div>
                   ) : (
                     <div className="mfc__sections">

@@ -11,6 +11,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from device_data_service import furnace_data, mfc_data
 from devices.furnace.limits import FURNACE_PROGRAM_SEGMENT_COUNT
 from runtime.app_runtime import runtime
+from shared.contracts.mfc import MfcScanRequest, MfcSetpointRequest
 
 router = APIRouter(tags=["devices"])
 
@@ -195,29 +196,25 @@ async def _mfc_route(path: str, method: str, body_json: dict, query_params: dict
         runtime.devices.clear_device_command_logs("mfc")
         return {"logs": []}
     if path == "setpoint" and method == "POST":
-        return await runtime.mfc_setpoint(int(body_json.get("address")), float(body_json.get("sccm", 0)))
+        setpoint = MfcSetpointRequest.model_validate(body_json)
+        return await runtime.mfc_setpoint(setpoint.address, setpoint.sccm)
     if path == "scan" and method == "POST":
-        start_address = int(body_json.get("startAddress", body_json.get("start_address", 32)))
-        end_address = int(body_json.get("endAddress", body_json.get("end_address", 80)))
-        diagnostic_start_address = int(
-            body_json.get("scanStartAddress", body_json.get("scan_start_address", start_address))
-        )
-        diagnostic_end_address = int(
-            body_json.get("scanEndAddress", body_json.get("scan_end_address", end_address))
-        )
-        if body_json.get("address") is not None:
-            address = int(body_json["address"])
-            reset = bool(body_json.get("reset")) or address == diagnostic_start_address
-            await runtime.mfc_scan(address, reset=reset)
+        scan = MfcScanRequest.model_validate(body_json)
+        first_address = scan.start_address if scan.scan_start_address is None else scan.scan_start_address
+        last_address = scan.end_address if scan.scan_end_address is None else scan.scan_end_address
+        if scan.address is not None:
+            grouped = scan.scan_start_address is not None or scan.scan_end_address is not None
+            scan_range = (first_address, last_address) if grouped else (scan.address, scan.address)
+            await runtime.mfc_scan(scan.address, reset=scan.reset or scan.address == first_address, scan_range=scan_range)
             # 前端逐地址扫描消费的是“截至当前地址的当前快照”数组，而不是
             # 单地址底层命令的 found/device 调试结果。
             return (await runtime.device_status("mfc")).get("devices", [])
         return await runtime.mfc_scan_range(
-            start_address,
-            end_address,
-            body_json.get("port"),
-            diagnostic_start_address,
-            diagnostic_end_address,
+            scan.start_address,
+            scan.end_address,
+            scan.port,
+            first_address,
+            last_address,
         )
     if path == "scan" and method == "DELETE":
         return await runtime.cancel_mfc_scan()

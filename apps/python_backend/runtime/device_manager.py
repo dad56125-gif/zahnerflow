@@ -148,8 +148,9 @@ class DeviceManager:
             self.mfc.comm_log.clear()
 
     def record_mfc_scan_range(self, start_address: int, end_address: int) -> None:
-        self._diagnostics.setdefault("mfc", {})["lastScanRange"] = f"{start_address}-{end_address}"
-        self._record_command("mfc", f"scan {start_address}-{end_address}", lastScanRange=f"{start_address}-{end_address}")
+        scan_range = f"{min(start_address, end_address)}-{max(start_address, end_address)}"
+        if self._diagnostics["mfc"].get("lastScanRange") != scan_range:
+            self._record_command("mfc", f"scan {scan_range}", lastScanRange=scan_range)
 
     def connect_furnace(self, config: dict) -> dict:
         port = config.get("port", "COM1")
@@ -380,8 +381,7 @@ class DeviceManager:
                 session = self.mfc.ensure_session()
                 with session.lock:
                     session.devices.clear()
-            self._diagnostics.setdefault("mfc", {})["lastScanDeviceCount"] = 0
-            self._record_command("mfc", "scan reset")
+            self._record_command("mfc", "scan reset", lastScanRange=None, lastSuccessfulAddress=None)
 
     def mfc_status(self) -> dict:
         with self.mfc_lock:

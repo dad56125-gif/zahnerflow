@@ -1046,6 +1046,8 @@ class AppRuntime:
             device_count = len(state.get("scannedDevices") or []) if device == "mfc" else (1 if connected else 0)
         profile = self.devices.device_profile(device)
         diagnostics = self.devices.device_diagnostics(device)
+        if device == "mfc":
+            diagnostics["lastScanDeviceCount"] = device_count
         connection_info = self.devices.device_connection_info(device)
         connection_status = state["connectionStatus"]
         if direct_status and state["stateVersion"] == 0:
@@ -1233,10 +1235,7 @@ class AppRuntime:
     async def furnace_write_segments(self, segments: list[dict]) -> dict:
         return await asyncio.to_thread(self.devices.furnace_write_segments, segments)
 
-    async def mfc_scan(self, address: int, reset: bool = False) -> dict:
-        if self._mfc_scan_active:
-            return await self._mfc_scan_once(address, reset=reset)
-
+    async def mfc_scan(self, address: int, reset: bool = False, scan_range: tuple[int, int] | None = None) -> dict:
         # 独立扫描请求与范围扫描共用同一把锁，避免两个请求交错写入同一个
         # DeviceManager session。reset 由扫描 session 的第一请求明确传入；
         # 不能在每个单地址 HTTP 请求中自动清空，否则范围扫描会只剩最后一个地址。
@@ -1244,16 +1243,19 @@ class AppRuntime:
             self._mfc_scan_active = True
             self._mfc_scan_cancel_requested = False
             try:
-                return await self._mfc_scan_once(address, reset=reset)
+                return await self._mfc_scan_once(address, reset=reset, scan_range=scan_range)
             finally:
                 self._mfc_scan_active = False
                 self._mfc_scan_cancel_requested = False
 
-    async def _mfc_scan_once(self, address: int, reset: bool = False) -> dict:
+    async def _mfc_scan_once(self, address: int, reset: bool = False, scan_range: tuple[int, int] | None = None) -> dict:
         generation = self.devices.connection_generation("mfc")
         try:
             if reset and self.devices.mfc_connected:
                 await asyncio.to_thread(self.devices.reset_mfc_scan_devices)
+            if scan_range is not None:
+                self.devices.record_mfc_scan_range(*scan_range)
+            if reset and self.devices.mfc_connected:
                 await self._publish_mfc_scan_snapshot()
             result = await asyncio.to_thread(self.devices.mfc_scan, address)
             await self._publish_mfc_scan_snapshot()
@@ -1297,7 +1299,7 @@ class AppRuntime:
                     if self._mfc_scan_cancel_requested:
                         break
 
-                    result = await self.mfc_scan(address)
+                    result = await self._mfc_scan_once(address)
                     device_info = result.get("device")
                     if result.get("found") and device_info:
                         discovered.append(
