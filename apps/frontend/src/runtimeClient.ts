@@ -225,6 +225,11 @@ class RuntimeSocket {
 
 export const runtimeSocket = new RuntimeSocket();
 
+function furnacePresetPath(name: string) {
+  // Encode the device subpath together so a preset named "." or ".." stays a name in the browser.
+  return `/api/devices/furnace/${encodeURIComponent(`presets/${name}`)}`;
+}
+
 export const runtimeClient = {
   runtime: { snapshot: () => get<ExecutionSnapshot>('/api/runtime/snapshot') },
   workflows: {
@@ -275,14 +280,14 @@ export const runtimeClient = {
       presets: {
         list: <T>() => get<T>('/api/devices/furnace/presets'),
         create: <T>(preset: RequestBody) => post<T>('/api/devices/furnace/presets', preset),
-        get: <T>(name: string) => get<T>(`/api/devices/furnace/presets/${encodeURIComponent(name)}`),
+        get: <T>(name: string) => get<T>(furnacePresetPath(name)),
         update: <T>(name: string, segments: unknown[]) =>
-          put<T>(`/api/devices/furnace/presets/${encodeURIComponent(name)}`, { segments }),
+          put<T>(furnacePresetPath(name), { segments }),
         delete: <T = { message: string }>(name: string) =>
-          del<T>(`/api/devices/furnace/presets/${encodeURIComponent(name)}`),
+          del<T>(furnacePresetPath(name)),
         clone: <T>(name: string, newName: string) =>
-          post<T>(`/api/devices/furnace/presets/${encodeURIComponent(name)}/clone`, { newName }),
-        apply: <T>(name: string) => post<T>(`/api/devices/furnace/presets/${encodeURIComponent(name)}/apply`),
+          post<T>(`${furnacePresetPath(name)}/clone`, { newName }),
+        apply: <T>(name: string) => post<T>(`${furnacePresetPath(name)}/apply`),
       },
       activitySummary: <T>(params?: QueryParams) => get<T>('/api/devices/furnace/activity-summary', params),
       samples: <T>(params?: QueryParams) => get<T>('/api/devices/furnace/samples', params),

@@ -158,7 +158,7 @@ flowchart TD
 | 其他入口也有缺省差异 | UI chronoamperometry 采样 0.1 s、后端 common 为 1 s；UI voltage_ramp 为 -0.5→0.8 V / 130 s，后端为 0→1 V / 60 s | 维护参数说明时注明入口，不写无来源的“统一默认值” |
 | 高级展开已复用归一化 | `loop_unroller._expand_advanced_node` 读取规范值，生成子步骤时明确覆盖两种字段形式 | 变更继续检查源输入和生成的实际参数，不重新加入 `_float_config` 的静默回退 |
 | 执行状态展示 | 后端 `EXECUTION_PHASES` 与前端 `executionPhases` 均派生自共享的 `EXECUTION_PHASE_SPECS` | 前端 `PHASE_UI_META` 单独维护标签、说明和颜色 |
-| 炉子约束 | `contracts/furnace.py` 定义温度、硬件段数、用户段数和速率范围，后端直接导入，前端从生成的 `FURNACE_LIMITS` 读取 | 设备层 `limits.py` 另有保留段、停止码和段时长校验 |
+| 炉子约束 | `contracts/furnace.py` 定义炉温、段数及速率范围；`ProgramSegmentId` 和 `ProgramSegment` 定义用户段号、0.1℃ 温度精度和段时间 | 设备层 `limits.py` 复用契约校验预设和公开程序写入，并检查重复段号；手动跳段复用同一段号规则。前端从生成的 `FURNACE_LIMITS` 读取范围 |
 | 契约生成检查 | 类型包 build 运行版本检查和 tsc；`uv run python -m apps.shared.contracts.generate --check` 会生成到临时目录并对照受控文件 | 修改契约时显式运行生成检查 |
 | 设备接口发现不完整反射 | `devices.py:42` 是多方法通配路由，内部手写子路径分派；AppRuntime 的 `DEVICE_CAPABILITIES` 也为手写 | 设备功能变更检查路由、能力表、驱动与客户端，不能声称 OpenAPI 列全每个设备操作 |
 | 类型描述不等于输出强校验 | 设备 envelope 没有对应 `response_model` / `model_validate`；执行 snapshot 与报告 HTTP 则声明输出模型 | 分别记录校验覆盖，生成 TS 不会保留所有 Pydantic 数值限制，也不会自动校验运行数据 |

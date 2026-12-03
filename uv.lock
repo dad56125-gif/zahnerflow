@@ -1343,7 +1343,7 @@ wheels = [
 
 [[package]]
 name = "zahnerflow-runtime"
-version = "2.16.5"
+version = "2.16.6"
 source = { editable = "." }
 dependencies = [
     { name = "aiosmtplib" },

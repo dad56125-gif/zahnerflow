@@ -4,7 +4,7 @@ import sqlite3
 from datetime import datetime, timezone
 from math import ceil, floor
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 TABLES: dict[str, tuple[str, ...]] = {
     'workflows': (
@@ -226,12 +226,27 @@ def migrate(connection: sqlite3.Connection) -> int:
             )
         if version < 3:
             _backfill_environment(connection)
+        if version < 5:
+            _recover_unnamed_presets(connection)
         connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         connection.commit()
     except Exception:
         connection.rollback()
         raise
     return SCHEMA_VERSION
+
+
+def _recover_unnamed_presets(connection: sqlite3.Connection) -> None:
+    rows = connection.execute("SELECT rowid, name FROM furnace_presets ORDER BY rowid").fetchall()
+    names = {name for _, name in rows}
+    number = 1
+    for rowid, name in rows:
+        if name and name.strip():
+            continue
+        while (replacement := f"未命名预设 {number}") in names:
+            number += 1
+        connection.execute("UPDATE furnace_presets SET name = ? WHERE rowid = ?", (replacement, rowid))
+        number += 1
 
 def _backfill_environment(connection: sqlite3.Connection) -> None:
     """旧设备历史只精确到秒，仅回填有明确起止时刻的执行。"""

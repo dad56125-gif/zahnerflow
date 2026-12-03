@@ -5,11 +5,12 @@ Devices — /api/devices/* routes backed by the in-process runtime.
 from __future__ import annotations
 
 import json
+from urllib.parse import unquote
 
 from fastapi import APIRouter, HTTPException, Query, Request
 
 from device_data_service import furnace_data, mfc_data
-from devices.furnace.limits import FURNACE_PROGRAM_SEGMENT_COUNT
+from devices.furnace.limits import validate_furnace_program_segment_id, validate_furnace_program_segments
 from runtime.app_runtime import runtime
 from shared.contracts.mfc import MfcScanRequest, MfcSetpointRequest
 
@@ -56,6 +57,8 @@ async def device_api(device: str, path: str, request: Request):
 
     try:
         if device_type == "furnace":
+            if path.startswith("presets/"):
+                return await _furnace_preset_route(path, request, body_json)
             return await _furnace_route(path, method, body_json, query_params)
         if device_type == "mfc":
             return await _mfc_route(path, method, body_json, query_params)
@@ -74,12 +77,7 @@ async def _furnace_route(path: str, method: str, body_json: dict, query_params: 
     if path == "presets" and method == "GET":
         return furnace_data.list_presets()
     if path == "presets" and method == "POST":
-        name = body_json.get("name")
-        if not name:
-            raise HTTPException(status_code=400, detail="Missing preset name")
-        return furnace_data.create_preset(name, body_json.get("segments", []), body_json.get("summary", ""))
-    if path.startswith("presets/"):
-        return await _furnace_preset_route(path, method, body_json)
+        return furnace_data.create_preset(body_json.get("name"), body_json.get("segments"), body_json.get("summary", ""))
     if path == "connect" and method == "POST":
         return await runtime.connect_device("furnace", body_json)
     if path == "disconnect" and method == "POST":
@@ -100,15 +98,7 @@ async def _furnace_route(path: str, method: str, body_json: dict, query_params: 
     if path == "pause" and method == "POST":
         return await runtime.furnace_pause()
     if path == "segment/set" and method == "POST":
-        try:
-            segment = int(body_json.get("segment"))
-        except (TypeError, ValueError) as exc:
-            raise HTTPException(status_code=400, detail="Program segment must be an integer") from exc
-        if not 1 <= segment <= FURNACE_PROGRAM_SEGMENT_COUNT:
-            raise HTTPException(
-                status_code=400,
-                detail=f"Program segment must be between 1 and {FURNACE_PROGRAM_SEGMENT_COUNT}",
-            )
+        segment = validate_furnace_program_segment_id(body_json.get("segment"))
         return await runtime.furnace_set_segment(segment)
     if path == "program/segments" and method == "GET":
         return {"segments": await runtime.furnace_read_segments()}
@@ -130,36 +120,43 @@ async def _furnace_route(path: str, method: str, body_json: dict, query_params: 
     raise HTTPException(status_code=404, detail=f"Unknown furnace path: {path}")
 
 
-async def _furnace_preset_route(path: str, method: str, body_json: dict):
-    preset_path = path[len("presets/") :]
-    preset_name, _, preset_action = preset_path.partition("/")
+async def _furnace_preset_route(path: str, request: Request, body_json: dict):
+    method = request.method
+    preset_name = path.removeprefix("presets/")
+    preset_action = ""
+    if method == "POST":
+        # Only a literal path separator introduces an action; %2F belongs to the name.
+        preset_action = unquote(request.scope["raw_path"].rsplit(b"/", 1)[-1])
+        if preset_action not in {"apply", "clone"}:
+            raise HTTPException(status_code=404, detail=f"Unknown furnace preset path: {path}")
+        preset_name, _, _ = preset_name.rpartition("/")
     if not preset_name:
         raise HTTPException(status_code=400, detail="Missing preset name")
-    if not preset_action and method == "GET":
+    if method == "GET":
         preset = furnace_data.get_preset(preset_name)
         if not preset:
             raise HTTPException(status_code=404, detail="Preset not found")
         return preset
-    if not preset_action and method == "PUT":
-        updated = furnace_data.update_preset(preset_name, body_json.get("segments", []))
+    if method == "PUT":
+        updated = furnace_data.update_preset(preset_name, body_json.get("segments"))
         if not updated:
             raise HTTPException(status_code=404, detail="Preset not found")
         return updated
-    if not preset_action and method == "DELETE":
+    if method == "DELETE":
         if not furnace_data.delete_preset(preset_name):
             raise HTTPException(status_code=404, detail="Preset not found")
         return {"message": "Preset deleted"}
-    if preset_action == "clone" and method == "POST":
+    if preset_action == "clone":
         cloned = furnace_data.clone_preset(preset_name, body_json.get("newName"))
         if not cloned:
             raise HTTPException(status_code=404, detail="Source preset not found")
         return cloned
-    if preset_action == "apply" and method == "POST":
+    if preset_action == "apply":
         preset = furnace_data.get_preset(preset_name)
         if not preset:
             raise HTTPException(status_code=404, detail=f"Preset '{preset_name}' not found")
+        preset_segments = validate_furnace_program_segments(preset["segments"])
         current_segments = await runtime.furnace_read_segments()
-        preset_segments = preset.get("segments", [])
         if furnace_data.segments_match(current_segments, preset_segments):
             return {"changed": False, "steps": ["No change (idempotent)."]}
         await runtime.furnace_write_segments(preset_segments)

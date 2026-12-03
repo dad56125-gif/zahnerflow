@@ -137,18 +137,18 @@ class FurnaceDataService:
         }
 
     def create_preset(self, name: str, segments: list, summary: str = "") -> dict:
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError("Preset name must be non-empty text")
         segments = validate_furnace_program_segments(segments)
         now = utc_now_iso()
-        try:
-            db.conn.execute(
-                "INSERT INTO furnace_presets (name, segments_json, summary, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+        with db.write_transaction() as conn:
+            cursor = conn.execute(
+                "INSERT INTO furnace_presets (name, segments_json, summary, created_at, updated_at) VALUES (?, ?, ?, ?, ?) "
+                "ON CONFLICT(name) DO NOTHING",
                 (name, json.dumps(segments), summary, now, now),
             )
-            db.conn.commit()
-        except Exception as e:
-            if "UNIQUE constraint" in str(e):
+            if not cursor.rowcount:
                 raise ValueError("Preset name already exists")
-            raise
         return {"name": name, "segments": segments, "summary": summary, "createdAt": now, "updatedAt": now}
 
     def update_preset(self, name: str, segments: list) -> dict:
