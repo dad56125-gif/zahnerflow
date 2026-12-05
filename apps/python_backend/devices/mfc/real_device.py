@@ -7,6 +7,7 @@ import threading
 import time
 import uuid
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 from devices.mfc.common import ErrorCategory, MfcCommLogManager, MfcError, validate_mfc_setpoint
