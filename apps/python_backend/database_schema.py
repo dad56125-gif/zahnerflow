@@ -4,7 +4,7 @@ import sqlite3
 from datetime import datetime, timezone
 from math import ceil, floor
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 TABLES: dict[str, tuple[str, ...]] = {
     'workflows': (
@@ -139,6 +139,11 @@ TABLES: dict[str, tuple[str, ...]] = {
         'segment_time REAL',
         'segment_time_set REAL',
     ),
+    'furnace_metrics_archive': (
+        'timestamp INTEGER PRIMARY KEY',
+        'pv REAL',
+        'tier INTEGER DEFAULT 1',
+    ),
     'mfc_samples': (
         'timestamp INTEGER',
         'address INTEGER NOT NULL',
@@ -166,7 +171,12 @@ TABLES: dict[str, tuple[str, ...]] = {
 
 SCHEMA_OBJECTS = (
     'CREATE INDEX IF NOT EXISTS idx_execution_environment_time ON execution_environment_samples(execution_id, address, timestamp)',
-    'CREATE VIEW IF NOT EXISTS furnace_history_view AS\n            SELECT timestamp, pv, sv, mv, status_code, segment, segment_time, segment_time_set, 0 as tier\n            FROM furnace_metrics_recent',
+    """CREATE VIEW IF NOT EXISTS furnace_history_view AS
+       SELECT timestamp, pv, sv, mv, status_code, segment, segment_time, segment_time_set, 0 AS tier
+       FROM furnace_metrics_recent
+       UNION ALL
+       SELECT timestamp, pv, NULL, NULL, NULL, NULL, NULL, NULL, tier
+       FROM furnace_metrics_archive""",
     'CREATE INDEX IF NOT EXISTS idx_executions_workflow_id ON executions(workflow_id)',
     'CREATE INDEX IF NOT EXISTS idx_execution_steps_execution_id ON execution_steps(execution_id)',
     'CREATE UNIQUE INDEX IF NOT EXISTS idx_execution_steps_identity ON execution_steps(execution_id, unrolled_index)',
@@ -191,12 +201,11 @@ def migrate(connection: sqlite3.Connection) -> int:
         return version
     connection.execute("BEGIN IMMEDIATE")
     try:
+        connection.execute("DROP VIEW IF EXISTS furnace_history_view")
         if version < 2:
-            connection.execute("DROP VIEW IF EXISTS furnace_history_view")
             connection.execute("DROP INDEX IF EXISTS idx_furnace_events_time")
             connection.execute("DROP TABLE IF EXISTS hooks")
             connection.execute("DROP TABLE IF EXISTS furnace_events")
-            connection.execute("DROP TABLE IF EXISTS furnace_metrics_archive")
         for table, definitions in TABLES.items():
             connection.execute(f"CREATE TABLE IF NOT EXISTS {table} ({', '.join(definitions)})")
             columns = {row[1] for row in connection.execute(f"PRAGMA table_info({table})")}
