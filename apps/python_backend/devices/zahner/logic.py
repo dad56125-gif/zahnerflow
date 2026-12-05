@@ -392,28 +392,20 @@ def check_measurement_cancelled(params: dict):
     if callable(cancel_requested) and cancel_requested():
         raise MeasurementCancelled("Measurement cancelled by workflow stop")
 
-def _save_data_chunk(filename: str, data: list, mode='a'):
-    """
-    将缓冲数据写入 CSV 文件。
-    """
+def _flush_csv_chunk(filename: str, data: list) -> None:
     if not data:
         return
-    
-    # 检查文件状态以决定是否写入表头
-    file_exists = os.path.exists(filename) and os.path.getsize(filename) > 0
-    fieldnames = data[0].keys()
-    
     try:
-        # 自动创建父目录
-        os.makedirs(os.path.dirname(filename), exist_ok=True)
-        
-        with open(filename, mode, newline='', encoding='utf-8') as f:
-            writer = csv.DictWriter(f, fieldnames=fieldnames)
-            if not file_exists:
+        with open(filename, "a", newline="", encoding="utf-8") as f:
+            writer = csv.DictWriter(f, fieldnames=data[0].keys())
+            if f.tell() == 0:
                 writer.writeheader()
             writer.writerows(data)
-    except Exception as e:
-        print(f"[Logic Error] Save CSV failed: {e}")
+    except OSError as error:
+        raise OSError(f"测量 CSV 写入失败（{filename}）：{error}") from error
+    finally:
+        # 写入可能只完成一部分。收尾阶段不能再次追加同一批数据。
+        data.clear()
 
 def format_voltage_for_filename(value: float) -> str:
     """
@@ -618,11 +610,10 @@ def measure_ocp(device: ThalesRemoteScriptWrapper, params: dict, callback: Optio
 
             # 3. 分块保存 (每 10 个点写一次)
             if len(data_buffer) >= 10:
-                _save_data_chunk(output_file, data_buffer)
-                data_buffer = []
+                _flush_csv_chunk(output_file, data_buffer)
     finally:
         # 保存剩余数据
-        _save_data_chunk(output_file, data_buffer)
+        _flush_csv_chunk(output_file, data_buffer)
     
     print(f"[Logic] OCP Finished. Points: {points_count}")
     
@@ -731,8 +722,7 @@ def measure_chrono(device: ThalesRemoteScriptWrapper, params: dict, mode: str, c
 
             # 4. 分块保存
             if len(data_buffer) >= 10:
-                _save_data_chunk(output_file, data_buffer)
-                data_buffer = []
+                _flush_csv_chunk(output_file, data_buffer)
 
     except Exception as exc:
         if sink is not None:
@@ -741,8 +731,10 @@ def measure_chrono(device: ThalesRemoteScriptWrapper, params: dict, mode: str, c
     finally:
         # 确保最后保存并关闭设备；高级节点由调用方统一收尾文件句柄。
         if sink is None:
-            _save_data_chunk(output_file, data_buffer)
-            device.disablePotentiostat()
+            try:
+                device.disablePotentiostat()
+            finally:
+                _flush_csv_chunk(output_file, data_buffer)
         else:
             try:
                 device.disablePotentiostat()
@@ -784,6 +776,25 @@ def measure_chrono(device: ThalesRemoteScriptWrapper, params: dict, mode: str, c
         "setpoint": setpoint,
         "data_points": points_count
     }
+
+def _ramp_times(start: float, duration: float, interval: float, params: dict):
+    elapsed = 0.0
+    tick = 0
+    while True:
+        check_measurement_cancelled(params)
+        yield elapsed
+        if elapsed >= duration:
+            return
+        # 慢采样跨过多个时刻时跳过已错过的点，终点仍只发送一次。
+        now = time.monotonic()
+        tick = max(tick + 1, math.floor((now - start) / interval) + 1)
+        deadline = start + min(tick * interval, duration)
+        while now < deadline:
+            check_measurement_cancelled(params)
+            time.sleep(min(deadline - now, 0.05))
+            now = time.monotonic()
+        elapsed = duration if now >= start + duration else now - start
+
 
 def measure_ramp(device: ThalesRemoteScriptWrapper, params: dict, mode: str, callback: Optional[Callable] = None) -> dict:
     """
@@ -842,23 +853,17 @@ def measure_ramp(device: ThalesRemoteScriptWrapper, params: dict, mode: str, cal
     error_reason = None
     
     try:
-        for _ in accurate_timer(duration, interval):
-            check_measurement_cancelled(params)
-            now = time.monotonic()
-            t = now - start_time
-            
-            # 计算当前设定值
-            current_setpoint = start_val + slope * t
+        for elapsed in _ramp_times(start_time, duration, interval, params):
+            current_setpoint = end_val if elapsed == duration else start_val + slope * elapsed
             
             # 执行设定与测量
             if is_potentiostatic:
                 device.setPotential(current_setpoint)
-                curr_v = current_setpoint # 或者读回 device.getPotential()
-                curr_i = device.getCurrent()
             else:
                 device.setCurrent(current_setpoint)
-                curr_i = current_setpoint
-                curr_v = device.getPotential()
+            curr_v = device.getPotential()
+            curr_i = device.getCurrent()
+            t = time.monotonic() - start_time
             
             # 1. 实时推送
             if callback:
@@ -879,12 +884,13 @@ def measure_ramp(device: ThalesRemoteScriptWrapper, params: dict, mode: str, cal
                 
             # 4. 分块保存
             if len(data_buffer) >= 10:
-                _save_data_chunk(output_file, data_buffer)
-                data_buffer = []
+                _flush_csv_chunk(output_file, data_buffer)
                 
     finally:
-        _save_data_chunk(output_file, data_buffer)
-        device.disablePotentiostat()
+        try:
+            device.disablePotentiostat()
+        finally:
+            _flush_csv_chunk(output_file, data_buffer)
         
     print(f"[Logic] Ramp Finished. Reason: {error_reason or 'Complete'}")
     
@@ -922,6 +928,9 @@ def measure_eis(device: ThalesRemoteScriptWrapper, params: dict, mode: str) -> d
     # 使用智能文件名构建
     measurement_type = "eis_potentiostatic" if is_potentiostatic else "eis_galvanostatic"
     full_filename = build_filename(measurement_type, params)  # 注意：Thales 不需要扩展名
+    final_path = os.path.join(output_path, full_filename + ".ism")
+    if os.path.exists(final_path):
+        raise FileExistsError(f"EIS 输出文件已存在：{final_path}")
     
     print(f"[Logic] EIS ({mode}) -> Path: {thales_output_path}, File: {full_filename}")
 
@@ -932,7 +941,7 @@ def measure_eis(device: ThalesRemoteScriptWrapper, params: dict, mode: str) -> d
         device.setEISOutputFileName(full_filename)
     except Exception as e:
         print(f"[Logic] EIS Setup Error: {e}")
-        raise e
+        raise RuntimeError(f"Thales 设置 EIS 输出失败（{thales_output_path}，{full_filename}）：{e}") from e
 
     # 参数映射
     # 频率
@@ -990,35 +999,22 @@ def measure_eis(device: ThalesRemoteScriptWrapper, params: dict, mode: str) -> d
     print("[Logic] Running EIS...")
     try:
         device.measureEIS()
-    except Exception as e:
-        print(f"[Logic] EIS Execution Failed: {e}")
+    finally:
         device.disablePotentiostat()
-        raise e
-        
-    device.disablePotentiostat()
     print("[Logic] EIS Completed")
 
-    # 返回结果路径 (Zahner 会生成 .txt 和 .ism 文件)
-    final_path = os.path.join(output_path, full_filename + ".ism")
-    
-    # 解析 ISM 文件，提取核心数据
-    eis_data = None
-    csv_path = None
+    if not os.path.isfile(final_path):
+        raise FileNotFoundError(f"Thales 测量已返回，后端未找到 EIS 文件：{final_path}（Term 输出目录：{thales_output_path}）")
     try:
-        if os.path.exists(final_path):
-            eis_data = parse_ism_file(final_path)
-            csv_path = eis_data.get("csv_path")
-            print(f"[Logic] Parsed EIS data: {eis_data.get('point_count', 0)} points")
-        else:
-            print(f"[Logic] ISM file not found: {final_path}")
-    except Exception as e:
-        print(f"[Logic] ISM parse error: {e}")
+        eis_data = parse_ism_file(final_path)
+    except Exception as error:
+        raise RuntimeError(f"EIS 文件解析或 CSV 导出失败（{final_path}）：{error}") from error
     
     return {
         "output_path": output_path,
         "filename": full_filename,
         "full_path": final_path,
-        "csv_path": csv_path,
+        "csv_path": eis_data["csv_path"],
         "status": "success",
         "parameters": {
             "amplitude": amplitude,

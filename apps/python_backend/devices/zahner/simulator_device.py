@@ -74,14 +74,17 @@ class ZahnerSimulator:
         max_current = float(params.get("max_current", logic.DEFAULT_SAFETY_LIMITS["max_current"]))
         min_voltage = float(params.get("min_voltage", logic.DEFAULT_SAFETY_LIMITS["min_voltage"]))
         max_voltage = float(params.get("max_voltage", logic.DEFAULT_SAFETY_LIMITS["max_voltage"]))
+        is_ramp = mode in ("voltage_ramp", "current_ramp")
         points = max(1, int(math.ceil(duration / interval)))
+        if is_ramp:
+            points += 1
         records = []
         saved = 0
         error_reason = None
 
         for point in range(points):
             logic.check_measurement_cancelled(params)
-            t = round(point * interval, 3)
+            t = min(point * interval, duration) if is_ramp else round(point * interval, 3)
             voltage, current, setpoint = self._dc_values(mode, params, t, duration)
 
             record = {"time": t}
@@ -116,7 +119,9 @@ class ZahnerSimulator:
             if not (min_voltage <= voltage <= max_voltage):
                 error_reason = f"Voltage limit exceeded: {voltage:.4f} V"
                 break
-            self._simulated_sleep(interval, params)
+            if is_ramp and point == points - 1:
+                break
+            self._simulated_sleep(min(interval, duration - t) if is_ramp else interval, params)
 
         if sink is None:
             self._write_csv(output_file, records)

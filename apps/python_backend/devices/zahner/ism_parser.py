@@ -42,12 +42,14 @@ def parse_ism_file(ism_path: str) -> Dict[str, Any]:
     
     # 获取核心数据
     frequency = data.getFrequencyArray().tolist()
+    if not frequency:
+        raise ValueError("阻抗谱没有频率点")
     complex_z = data.getComplexImpedanceArray()
     z_real = complex_z.real.tolist()
     z_imag = complex_z.imag.tolist()
     
     # 生成完整 CSV（本地保存，包含所有 8 列）
-    csv_path = ism_path.replace('.ism', '.csv').replace('.ISM', '.csv')
+    csv_path = os.path.splitext(ism_path)[0] + ".csv"
     _write_full_csv(csv_path, data)
     
     print(f"[ISM Parser] Parsed {len(frequency)} points")
