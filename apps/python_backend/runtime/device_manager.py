@@ -527,6 +527,7 @@ def _normalize_mfc_status(status: dict, info=None) -> dict:
     max_flow = getattr(info, "max_flow_sccm", status.get("maxFlowSccm", 0))
     flow_sccm = status.get("flow_sccm", status.get("flowSccm", 0))
     setpoint_sccm = status.get("setpoint_sccm", status.get("setpointSccm", 0))
+    setpoint_percent = status["setpoint_percent"]
     return {
         "address": address,
         "gasType": getattr(info, "gas_type", status.get("gasType", "Unknown")),
@@ -534,8 +535,8 @@ def _normalize_mfc_status(status: dict, info=None) -> dict:
         "flowSccm": flow_sccm,
         "flowPercent": status.get("flow_percent", status.get("flowPercent", 0)),
         "setpointSccm": setpoint_sccm,
-        "digitalSetpointPercent": round((setpoint_sccm / max_flow) * 100, 2) if max_flow else 0,
-        "activeSetpointPercent": round((setpoint_sccm / max_flow) * 100, 2) if max_flow else 0,
+        "digitalSetpointPercent": setpoint_percent,
+        "activeSetpointPercent": setpoint_percent,
         "connectionStatus": status.get("connection_status", "connected"),
         "lastCommunication": status.get("last_communication", utc_now_iso()),
     }

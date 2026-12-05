@@ -9,8 +9,8 @@ export interface MfcDeviceInfo {
   address: number;
   /** 气体类型 (如 N2, Ar, H2) */
   gasType: string;
-  /** 满量程 (标准毫升/分钟) */
-  maxFlowSccm: number;
+  /** 满量程 (sccm)，未确认时为 null */
+  maxFlowSccm: number | null;
   /** 设备名称 */
   name?: string;
   /** 串口号 */
@@ -26,8 +26,8 @@ export interface MfcStatus {
   ts: string;
   /** 设备地址 */
   address: number;
-  /** 实际流量 (sccm) */
-  flowSccm: number;
+  /** 实际流量 (sccm)，量程未知时为 null */
+  flowSccm: number | null;
   /** 实际流量百分比 (0-100) */
   flowPercent: number;
   /** 数字通道设定百分比 (0-100) */

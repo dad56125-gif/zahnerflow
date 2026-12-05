@@ -24,7 +24,7 @@ class MfcDeviceInfo(ContractModel):
     """
     address: int = Field(description="Modbus 设备地址")
     gas_type: str = Field(description="气体类型 (如 N2, Ar, H2)")
-    max_flow_sccm: int = Field(description="满量程 (标准毫升/分钟)")
+    max_flow_sccm: Optional[int] = Field(description="满量程 (sccm)，未确认时为 null")
     name: str = Field(default="MFC", description="设备名称")
     port: Optional[str] = Field(default=None, description="串口号")
     timeout: int = Field(default=3000, description="超时 (毫秒)")
@@ -41,7 +41,7 @@ class MfcStatus(ContractModel):
     """
     ts: str = Field(description="时间戳 (ISO 格式)")
     address: int = Field(description="设备地址")
-    flow_sccm: float = Field(description="实际流量 (sccm)")
+    flow_sccm: Optional[float] = Field(description="实际流量 (sccm)，量程未知时为 null")
     flow_percent: float = Field(description="实际流量百分比 (0-100)")
     digital_setpoint_percent: float = Field(description="数字通道设定百分比 (0-100)")
     active_setpoint_percent: float = Field(description="实际生效设定百分比 (0-100)")

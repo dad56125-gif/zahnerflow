@@ -1362,6 +1362,8 @@ class AppRuntime:
                 else:
                     maximum = scanned.get("maxFlowSccm")
                     if type(maximum) not in (int, float) or not math.isfinite(maximum) or maximum <= 0:
+                        if float(params["targetFlowRate"]) == 0 and int(params.get("stabilizationTime", 10)) == 0:
+                            continue
                         message = f"地址 {address} 没有有效的最大流量，请重新扫描设备"
                     elif float(params["targetFlowRate"]) > maximum:
                         issues.append(step_validation_issue(plan, step, "targetFlowRate", f"目标流量不能超过所选设备的最大流量 {maximum:g} sccm"))

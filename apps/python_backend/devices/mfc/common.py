@@ -51,10 +51,13 @@ class MfcCommLogManager:
             self._logs.clear()
 
 
-def validate_mfc_setpoint(sccm: float, maximum: float) -> float:
+def validate_mfc_setpoint(sccm: float, maximum: float | None) -> float:
     if isinstance(sccm, bool) or isinstance(maximum, bool):
         raise ValueError("流量和最大流量必须是有效数值")
-    value, limit = float(sccm), float(maximum)
+    value = float(sccm)
+    if value == 0:
+        return 0.0
+    limit = float(maximum) if maximum is not None else 0.0
     if not math.isfinite(limit) or limit <= 0:
         raise ValueError("设备没有有效的最大流量，请重新扫描")
     if not math.isfinite(value) or not 0 <= value <= limit:
