@@ -5,7 +5,7 @@ import { getDesktopRuntimeBaseUrl } from './desktopBridge';
 import { DEVICE_STATUS_UPDATE, RUNTIME_CONNECTED, WORKFLOW_SNAPSHOT } from '@zahnerflow/types';
 import type {
   RuntimeDeviceStatusEnvelope,
-  UserListResponse, UserSettingsResponse, CreateUserResponse, ExecutionReport,
+  UserListResponse, UserSettingsResponse, CreateUserResponse, ExecutionReport, ReportEnvironment,
   ExecutionSnapshot,
   WorkflowNode,
   WorkflowUnrollPreview,
@@ -225,6 +225,15 @@ class RuntimeSocket {
 
 export const runtimeSocket = new RuntimeSocket();
 
+function userPath(user: string) {
+  return `/api/${encodeURIComponent(`users/${user}`)}`;
+}
+
+function furnacePresetPath(name: string) {
+  // Encode the device subpath together so a preset named "." or ".." stays a name in the browser.
+  return `/api/devices/furnace/${encodeURIComponent(`presets/${name}`)}`;
+}
+
 export const runtimeClient = {
   runtime: { snapshot: () => get<ExecutionSnapshot>('/api/runtime/snapshot') },
   workflows: {
@@ -247,7 +256,10 @@ export const runtimeClient = {
     estimate: <T>(body: RequestBody) => post<T>('/api/executions/estimate', body),
     list: <T>(params?: QueryParams) => get<T>('/api/executions', params),
     get: <T>(id: string) => get<T>(`/api/executions/${encodeURIComponent(id)}`),
-    getReport: <T = ExecutionReport>(id: string) => get<T>(`/api/executions/${encodeURIComponent(id)}/report`),
+    getReport: <T = ExecutionReport>(id: string, options?: { includeEnvironment: boolean }) =>
+      get<T>(`/api/executions/${encodeURIComponent(id)}/report`, options && { include_environment: options.includeEnvironment }),
+    stepEnvironment: (id: string, unrolledIndex: number) =>
+      get<ReportEnvironment>(`/api/executions/${encodeURIComponent(id)}/steps/${unrolledIndex}/environment`),
     pause: <T = { message: string }>(id: string) => put<T>(`/api/executions/${encodeURIComponent(id)}/pause`),
     resume: <T = { message: string }>(id: string) => put<T>(`/api/executions/${encodeURIComponent(id)}/resume`),
     cancel: <T = { message: string }>(id: string) => del<T>(`/api/executions/${encodeURIComponent(id)}`),
@@ -272,14 +284,14 @@ export const runtimeClient = {
       presets: {
         list: <T>() => get<T>('/api/devices/furnace/presets'),
         create: <T>(preset: RequestBody) => post<T>('/api/devices/furnace/presets', preset),
-        get: <T>(name: string) => get<T>(`/api/devices/furnace/presets/${encodeURIComponent(name)}`),
+        get: <T>(name: string) => get<T>(furnacePresetPath(name)),
         update: <T>(name: string, segments: unknown[]) =>
-          put<T>(`/api/devices/furnace/presets/${encodeURIComponent(name)}`, { segments }),
+          put<T>(furnacePresetPath(name), { segments }),
         delete: <T = { message: string }>(name: string) =>
-          del<T>(`/api/devices/furnace/presets/${encodeURIComponent(name)}`),
+          del<T>(furnacePresetPath(name)),
         clone: <T>(name: string, newName: string) =>
-          post<T>(`/api/devices/furnace/presets/${encodeURIComponent(name)}/clone`, { newName }),
-        apply: <T>(name: string) => post<T>(`/api/devices/furnace/presets/${encodeURIComponent(name)}/apply`),
+          post<T>(`${furnacePresetPath(name)}/clone`, { newName }),
+        apply: <T>(name: string) => post<T>(`${furnacePresetPath(name)}/apply`),
       },
       activitySummary: <T>(params?: QueryParams) => get<T>('/api/devices/furnace/activity-summary', params),
       samples: <T>(params?: QueryParams) => get<T>('/api/devices/furnace/samples', params),
@@ -314,12 +326,12 @@ export const runtimeClient = {
   users: {
     create: <T = CreateUserResponse>(body: RequestBody) => post<T>('/api/users', body),
     list: <T = UserListResponse>() => get<T>('/api/users'),
-    delete: <T = { success: boolean; message: string }>(user: string) => del<T>(`/api/users/${encodeURIComponent(user)}`),
-    getSettings: <T = UserSettingsResponse>(user: string) => get<T>(`/api/users/${encodeURIComponent(user)}/settings`),
-    saveSettings: <T>(user: string, settings: RequestBody) => put<T>(`/api/users/${encodeURIComponent(user)}/settings`, settings),
-    saveSettingsSection: <T>(user: string, section: string, value: RequestBody) =>
-      put<T>(`/api/users/${encodeURIComponent(user)}/settings/${encodeURIComponent(section)}`, value),
-    testEmail: <T>(user: string) => post<T>(`/api/users/${encodeURIComponent(user)}/settings/test-email`),
+    delete: <T = { success: boolean; message: string }>(user: string, profileId: string) => del<T>(userPath(user), { profileId }),
+    getSettings: <T = UserSettingsResponse>(user: string, profileId: string) => get<T>(`${userPath(user)}/settings`, { profileId }),
+    saveSettings: <T>(user: string, settings: RequestBody, profileId: string) => put<T>(`${userPath(user)}/settings`, settings, { profileId }),
+    saveSettingsSection: <T>(user: string, section: string, value: RequestBody, profileId: string) =>
+      put<T>(`${userPath(user)}/settings/${encodeURIComponent(section)}`, value, { profileId }),
+    testEmail: <T>(user: string, profileId: string) => post<T>(`${userPath(user)}/settings/test-email`, undefined, { profileId }),
   },
 
   files: {

@@ -10,7 +10,7 @@ import threading
 import time
 import uuid
 from datetime import datetime, timezone
-from typing import Dict, List, Optional
+from typing import Optional
 
 from devices.mfc.common import ErrorCategory, MfcCommLogManager, MfcError, validate_mfc_setpoint
 
@@ -56,13 +56,15 @@ class MfcSimulator:
         self.profile = profile
         self.connection_id: Optional[str] = None
         self.comm_log = MfcCommLogManager()
-        self.devices: Dict[int, SimulatedMfcDevice] = {}
-        self.preset_devices: List[Dict] = [
-            {"address": 32, "gas_type": "N2", "max_flow_sccm": 200},
-            {"address": 33, "gas_type": "O2", "max_flow_sccm": 100},
-            {"address": 34, "gas_type": "Ar", "max_flow_sccm": 500},
-            {"address": 35, "gas_type": "H2", "max_flow_sccm": 50},
-        ]
+        self.devices: dict[int, SimulatedMfcDevice] = {}
+        self._channels = {
+            device.address: device for device in (
+                SimulatedMfcDevice(32, "N2", 200),
+                SimulatedMfcDevice(33, "O2", 100),
+                SimulatedMfcDevice(34, "Ar", 500),
+                SimulatedMfcDevice(35, "H2", 50),
+            )
+        }
         self._running = False
         self._thread: Optional[threading.Thread] = None
         self._lock = threading.Lock()
@@ -103,25 +105,20 @@ class MfcSimulator:
             self.comm_log.add_log("RX", "NO RESPONSE", self.connection_id)
             return {"found": False, "device": None}
 
-        preset = next((d for d in self.preset_devices if d["address"] == address), None)
-        if not preset:
+        device = self._channels.get(address)
+        if device is None:
             self.comm_log.add_log("RX", "NOT FOUND", self.connection_id)
             return {"found": False, "device": None}
-        if address not in self.devices:
-            self.devices[address] = SimulatedMfcDevice(
-                address=preset["address"],
-                gas_type=preset["gas_type"],
-                max_flow_sccm=preset["max_flow_sccm"],
-            )
+        self.devices[address] = device
         self.comm_log.add_log("RX", f"FOUND {address}", self.connection_id)
         return {
             "found": True,
             "device": {
-                "address": preset["address"],
-                "gasType": preset["gas_type"],
-                "gas_type": preset["gas_type"],
-                "maxFlowSccm": preset["max_flow_sccm"],
-                "max_flow_sccm": preset["max_flow_sccm"],
+                "address": device.address,
+                "gasType": device.gas_type,
+                "gas_type": device.gas_type,
+                "maxFlowSccm": device.max_flow_sccm,
+                "max_flow_sccm": device.max_flow_sccm,
                 "name": "MFC",
             },
         }
@@ -155,6 +152,6 @@ class MfcSimulator:
             last_time = now
             with self._lock:
                 if self.profile == "normal":
-                    for device in self.devices.values():
+                    for device in self._channels.values():
                         device.update_flow(dt)
             time.sleep(0.2)

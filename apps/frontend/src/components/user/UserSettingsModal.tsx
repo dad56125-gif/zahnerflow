@@ -106,7 +106,7 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
     isOpen,
     onClose
 }) => {
-    const { currentUser, filePathConfig, setFilePathConfig, setCurrentUserAvatar } = useUser();
+    const { currentUser, currentProfileId, filePathConfig, setFilePathConfig, setCurrentUserAvatar } = useUser();
     const sessionPathRef = useRef(filePathConfig);
     sessionPathRef.current = filePathConfig;
 
@@ -135,8 +135,8 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
     const skipNextAutoSaveRef = useRef<Record<string, boolean>>({});
     const settingsGenerationRef = useRef(workspaceGeneration);
     // 身份守卫：设置状态所属用户、当前用户与加载请求号，避免旧用户异步回包写到新用户。
-    const userRef = useRef(currentUser);
-    userRef.current = currentUser;
+    const profileRef = useRef(currentProfileId);
+    profileRef.current = currentProfileId;
     const userLoadRequestRef = useRef(0);
     const [settingsUserId, setSettingsUserId] = useState<string | null>(null);
     const settingsUserIdRef = useRef<string | null>(null);
@@ -181,14 +181,14 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
         const file = e.target.files?.[0];
         if (!file) return;
 
-        const requestUser = currentUser;
+        const requestProfileId = currentProfileId;
         const generation = workspaceGeneration;
         const requestId = userLoadRequestRef.current;
         const reader = new FileReader();
         reader.onload = () => {
-            if (requestUser !== userRef.current || generation !== workspaceGeneration || requestId !== userLoadRequestRef.current) return;
+            if (requestProfileId !== profileRef.current || generation !== workspaceGeneration || requestId !== userLoadRequestRef.current) return;
             if (typeof reader.result === 'string') {
-                cropIdentityRef.current = { user: requestUser, requestId };
+                cropIdentityRef.current = { user: requestProfileId, requestId };
                 setCropImage(reader.result);
             }
         };
@@ -208,26 +208,26 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
     // 面板只消费后端统一校验结果，不维护另一套规则。
     const validationPathConfig = settings?.filePath;
     useEffect(() => {
-        if (!isOpen || !validationPathConfig || settingsUserId !== currentUser) { setFieldErrors({}); return; }
+        if (!isOpen || !validationPathConfig || settingsUserId !== currentProfileId) { setFieldErrors({}); return; }
         let active = true;
         const generation = workspaceGeneration;
-        const requestUser = currentUser;
+        const requestProfileId = currentProfileId;
         setFieldErrors({});
         const timeoutId = window.setTimeout(() => {
             void runtimeClient.files.validateRunMetadata({ ownerName: currentUser, pathConfig: validationPathConfig })
                 .then(result => {
-                    if (active && generation === workspaceGeneration && requestUser === userRef.current) setFieldErrors(result.fieldErrors);
+                    if (active && generation === workspaceGeneration && requestProfileId === profileRef.current) setFieldErrors(result.fieldErrors);
                 })
                 .catch(() => {
-                    if (active && generation === workspaceGeneration && requestUser === userRef.current) setFieldErrors({ basePath: '校验失败，请确认后端连接正常后重试' });
+                    if (active && generation === workspaceGeneration && requestProfileId === profileRef.current) setFieldErrors({ basePath: '校验失败，请确认后端连接正常后重试' });
                 });
         }, 200);
         return () => { active = false; window.clearTimeout(timeoutId); };
-    }, [isOpen, validationPathConfig, settingsUserId, currentUser]);
+    }, [isOpen, validationPathConfig, settingsUserId, currentUser, currentProfileId]);
 
     // 加载用户配置
     useEffect(() => {
-        if (!isOpen || !currentUser) {
+        if (!isOpen || !currentProfileId) {
             // 关闭或无当前用户时立即失效旧身份并清空，防止旧用户配置继续渲染或回写。
             ++userLoadRequestRef.current;
             settingsUserIdRef.current = null;
@@ -244,7 +244,7 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
         let active = true;
         const generation = workspaceGeneration;
         const requestId = ++userLoadRequestRef.current;
-        const requestUser = currentUser;
+        const requestProfileId = currentProfileId;
         const loadSettings = async () => {
             // 切换用户时立即清空旧用户残留，避免新用户短暂渲染旧配置，并阻断旧用户的防抖保存。
             setSettings(null);
@@ -257,24 +257,24 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
             setLoading(true);
             setError('');
             try {
-                const response = await runtimeClient.users.getSettings<UserSettingsResponse>(currentUser);
-                if (!active || requestId !== userLoadRequestRef.current || requestUser !== userRef.current || generation !== workspaceGeneration) return;
+                const response = await runtimeClient.users.getSettings<UserSettingsResponse>(currentUser, requestProfileId);
+                if (!active || requestId !== userLoadRequestRef.current || requestProfileId !== profileRef.current || generation !== workspaceGeneration) return;
                 if (response.success && response.settings) {
                     settingsGenerationRef.current = generation;
-                    skipNextAutoSaveRef.current[requestUser] = true;
-                    settingsUserIdRef.current = requestUser;
-                    setSettingsUserId(requestUser);
+                    skipNextAutoSaveRef.current[requestProfileId] = true;
+                    settingsUserIdRef.current = requestProfileId;
+                    setSettingsUserId(requestProfileId);
                     setSettings({ ...response.settings, filePath: { ...response.settings.filePath,
                         individualName: sessionPathRef.current.individualName,
                         electrodeAreaCm2: sessionPathRef.current.electrodeAreaCm2 } });
                 }
             } catch (err) {
                 console.error('Failed to load user settings:', err);
-                if (active && requestId === userLoadRequestRef.current && requestUser === userRef.current && generation === workspaceGeneration) {
+                if (active && requestId === userLoadRequestRef.current && requestProfileId === profileRef.current && generation === workspaceGeneration) {
                     setError('加载配置失败');
                 }
             } finally {
-                if (active && requestId === userLoadRequestRef.current && requestUser === userRef.current && generation === workspaceGeneration) {
+                if (active && requestId === userLoadRequestRef.current && requestProfileId === profileRef.current && generation === workspaceGeneration) {
                     setLoading(false);
                 }
             }
@@ -283,16 +283,16 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
         return () => {
             active = false;
         };
-    }, [currentUser, isOpen]);
+    }, [currentUser, currentProfileId, isOpen]);
 
     // 加载项目列表
     const loadProjects = async () => {
         if (!currentUser) return;
-        const requestUser = currentUser;
+        const requestProfileId = currentProfileId;
         const generation = workspaceGeneration;
         try {
             const response = await runtimeClient.files.projects<ProjectListResponse>(currentUser);
-            if (requestUser !== userRef.current || generation !== workspaceGeneration) return;
+            if (requestProfileId !== profileRef.current || generation !== workspaceGeneration) return;
             if (response?.success) {
                 const list = Array.isArray(response.projects)
                     ? response.projects
@@ -309,12 +309,12 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
 
     const confirmDeleteProject = async (projectName: string) => {
         if (!currentUser) return;
-        const requestUser = currentUser;
+        const requestProfileId = currentProfileId;
         const generation = workspaceGeneration;
 
         try {
             const response = await runtimeClient.files.deleteProject<ApiResponse>(projectName, currentUser);
-            if (requestUser !== userRef.current || generation !== workspaceGeneration) return;
+            if (requestProfileId !== profileRef.current || generation !== workspaceGeneration) return;
             if (response?.success) {
                 // 从列表中移除
                 setProjects(prev => prev.filter(p => p !== projectName));
@@ -336,9 +336,9 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
     // 打开系统文件夹选择器
     const handleBrowsePath = async () => {
         if (!currentUser) return;
-        const requestUser = currentUser;
+        const requestProfileId = currentProfileId;
         const generation = workspaceGeneration;
-        const currentUserStill = () => requestUser === userRef.current && generation === workspaceGeneration;
+        const currentUserStill = () => requestProfileId === profileRef.current && generation === workspaceGeneration;
         try {
             const desktopSelection = await selectDesktopDirectory();
             if (!currentUserStill()) return;
@@ -366,11 +366,11 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
 
     // 自动保存（防抖）
     useEffect(() => {
-        if (!settings || !currentUser || settingsGenerationRef.current !== workspaceGeneration) return;
+        if (!settings || !currentProfileId || settingsGenerationRef.current !== workspaceGeneration) return;
         // 身份守卫：只允许保存当前已加载用户的配置，避免旧用户设置写入新用户。
-        if (settingsUserIdRef.current !== currentUser || settingsUserId !== currentUser) return;
-        if (skipNextAutoSaveRef.current[currentUser]) {
-            skipNextAutoSaveRef.current[currentUser] = false;
+        if (settingsUserIdRef.current !== currentProfileId || settingsUserId !== currentProfileId) return;
+        if (skipNextAutoSaveRef.current[currentProfileId]) {
+            skipNextAutoSaveRef.current[currentProfileId] = false;
             return;
         }
 
@@ -378,9 +378,9 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
         if (area != null && (!Number.isFinite(area) || area <= 0)) return;
         const settingsSnapshot = settings;
         const generation = settingsGenerationRef.current;
-        const requestUser = currentUser;
+        const requestProfileId = currentProfileId;
         const requestId = userLoadRequestRef.current;
-        const isCurrentSave = () => requestUser === userRef.current && generation === workspaceGeneration && requestId === userLoadRequestRef.current;
+        const isCurrentSave = () => requestProfileId === profileRef.current && generation === workspaceGeneration && requestId === userLoadRequestRef.current;
         let settled!: () => void;
         trackWorkspaceEdit(new Promise<void>(resolve => { settled = resolve; }));
         const timeoutId = setTimeout(async () => {
@@ -389,7 +389,7 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
             setSaving(true);
             setError('');
             try {
-                const response = await runtimeClient.users.saveSettings<ApiResponse>(requestUser, settingsSnapshot);
+                const response = await runtimeClient.users.saveSettings<ApiResponse>(currentUser, settingsSnapshot, requestProfileId);
                 if (!isCurrentSave()) return;
                 if (response.success) {
                     // 后端整包保存已经完成；这里只同步应用内缓存，避免再次写 filePath section。
@@ -408,7 +408,7 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
         }, 800);
 
         return () => { clearTimeout(timeoutId); settled(); };
-    }, [currentUser, setCurrentUserAvatar, setFilePathConfig, settings, settingsUserId]);
+    }, [currentUser, currentProfileId, setCurrentUserAvatar, setFilePathConfig, settings, settingsUserId]);
 
     const updateFilePath = (field: keyof UserSettings['filePath'], value: string | number | null) => {
         if (!settings) return;
@@ -814,8 +814,9 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
                                                                         return;
                                                                     }
                                                                     try {
-                                                                        await runtimeClient.users.saveSettings(currentUser, settings);
-                                                                        const response = await runtimeClient.users.testEmail<ApiResponse>(currentUser);
+                                                                        if (!settingsUserId || settingsUserId !== currentProfileId) return;
+                                                                        await runtimeClient.users.saveSettings(currentUser, settings, settingsUserId);
+                                                                        const response = await runtimeClient.users.testEmail<ApiResponse>(currentUser, settingsUserId);
                                                                         if (response?.success) {
                                                                             notify({ type: 'success', title: '发送成功', message: '测试邮件已发送，请检查收件箱' });
                                                                         } else {
@@ -1021,7 +1022,7 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
                         const identity = cropIdentityRef.current;
                         cropIdentityRef.current = null;
                         // 裁剪确认必须仍属于同一用户与同一工作区，避免旧用户或退出教学后把头像写入当前用户。
-                        if (identity && identity.user === userRef.current && identity.requestId === userLoadRequestRef.current) {
+                        if (identity && identity.user === profileRef.current && identity.requestId === userLoadRequestRef.current) {
                             updateCloud('avatar', avatar);
                         }
                         setCropImage(null);

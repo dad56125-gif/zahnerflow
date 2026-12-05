@@ -359,6 +359,7 @@ def _expand_workflow_block(
             "blockWorkflowId": workflow_id,
             "blockWorkflowName": config.get("workflowName") or (workflow or {}).get("name") or workflow_id,
             "blockOriginalIndex": parent_original_index if parent_original_index is not None else index,
+            "outerLoopDepth": len(iteration_path),
         },
     ]
     return _unroll_recursive(

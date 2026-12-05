@@ -1,8 +1,10 @@
-"""数据库结构与首版迁移。列定义只维护于 TABLES，升级不改写历史实验数据。"""
+"""数据库结构与版本迁移。列定义统一维护于 TABLES。"""
 
 import sqlite3
+from datetime import datetime, timezone
+from math import ceil, floor
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 6
 
 TABLES: dict[str, tuple[str, ...]] = {
     'workflows': (
@@ -52,6 +54,13 @@ TABLES: dict[str, tuple[str, ...]] = {
         'error TEXT',
         'started_at TEXT',
         'ended_at TEXT',
+    ),
+    'execution_environment_samples': (
+        'execution_id TEXT NOT NULL REFERENCES executions(id) ON DELETE CASCADE',
+        'timestamp TEXT NOT NULL',
+        'address INTEGER',
+        'gas_type TEXT',
+        'value REAL NOT NULL',
     ),
     'node_duration_estimates': (
         'id INTEGER PRIMARY KEY AUTOINCREMENT',
@@ -130,6 +139,11 @@ TABLES: dict[str, tuple[str, ...]] = {
         'segment_time REAL',
         'segment_time_set REAL',
     ),
+    'furnace_metrics_archive': (
+        'timestamp INTEGER PRIMARY KEY',
+        'pv REAL',
+        'tier INTEGER DEFAULT 1',
+    ),
     'mfc_samples': (
         'timestamp INTEGER',
         'address INTEGER NOT NULL',
@@ -156,7 +170,13 @@ TABLES: dict[str, tuple[str, ...]] = {
 }
 
 SCHEMA_OBJECTS = (
-    'CREATE VIEW IF NOT EXISTS furnace_history_view AS\n            SELECT timestamp, pv, sv, mv, status_code, segment, segment_time, segment_time_set, 0 as tier\n            FROM furnace_metrics_recent',
+    'CREATE INDEX IF NOT EXISTS idx_execution_environment_time ON execution_environment_samples(execution_id, address, timestamp)',
+    """CREATE VIEW IF NOT EXISTS furnace_history_view AS
+       SELECT timestamp, pv, sv, mv, status_code, segment, segment_time, segment_time_set, 0 AS tier
+       FROM furnace_metrics_recent
+       UNION ALL
+       SELECT timestamp, pv, NULL, NULL, NULL, NULL, NULL, NULL, tier
+       FROM furnace_metrics_archive""",
     'CREATE INDEX IF NOT EXISTS idx_executions_workflow_id ON executions(workflow_id)',
     'CREATE INDEX IF NOT EXISTS idx_execution_steps_execution_id ON execution_steps(execution_id)',
     'CREATE UNIQUE INDEX IF NOT EXISTS idx_execution_steps_identity ON execution_steps(execution_id, unrolled_index)',
@@ -173,7 +193,7 @@ SCHEMA_OBJECTS = (
 
 
 def migrate(connection: sqlite3.Connection) -> int:
-    """在一个事务中迁移数据库结构；升级不改写历史实验数据。"""
+    """在一个事务中升级数据库。"""
     version = connection.execute("PRAGMA user_version").fetchone()[0]
     if version > SCHEMA_VERSION:
         raise RuntimeError(f"数据库版本 {version} 高于应用支持的 {SCHEMA_VERSION}")
@@ -181,12 +201,11 @@ def migrate(connection: sqlite3.Connection) -> int:
         return version
     connection.execute("BEGIN IMMEDIATE")
     try:
+        connection.execute("DROP VIEW IF EXISTS furnace_history_view")
         if version < 2:
-            connection.execute("DROP VIEW IF EXISTS furnace_history_view")
             connection.execute("DROP INDEX IF EXISTS idx_furnace_events_time")
             connection.execute("DROP TABLE IF EXISTS hooks")
             connection.execute("DROP TABLE IF EXISTS furnace_events")
-            connection.execute("DROP TABLE IF EXISTS furnace_metrics_archive")
         for table, definitions in TABLES.items():
             connection.execute(f"CREATE TABLE IF NOT EXISTS {table} ({', '.join(definitions)})")
             columns = {row[1] for row in connection.execute(f"PRAGMA table_info({table})")}
@@ -201,9 +220,59 @@ def migrate(connection: sqlite3.Connection) -> int:
         # 必须在补列之后创建索引，旧库可能尚无被索引的新字段。
         for statement in SCHEMA_OBJECTS:
             connection.execute(statement)
+        if version < 4:
+            # 旧版恢复为执行和活动工步写入了相同的重启时刻。
+            reason = "RUNTIME_RESTARTED: 后端重启，上一进程中的执行无法继续"
+            connection.execute(
+                "UPDATE execution_steps SET ended_at = NULL WHERE status = 'failed' AND error = ? "
+                "AND actual_seconds IS NULL AND (execution_id, ended_at) IN "
+                "(SELECT id, end_time FROM executions WHERE status = 'failed' AND error = ?)",
+                (reason, reason),
+            )
+            connection.execute(
+                "UPDATE executions SET end_time = NULL, duration = NULL WHERE status = 'failed' AND error = ?",
+                (reason,),
+            )
+        if version < 3:
+            _backfill_environment(connection)
+        if version < 5:
+            _recover_unnamed_presets(connection)
         connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         connection.commit()
     except Exception:
         connection.rollback()
         raise
     return SCHEMA_VERSION
+
+
+def _recover_unnamed_presets(connection: sqlite3.Connection) -> None:
+    rows = connection.execute("SELECT rowid, name FROM furnace_presets ORDER BY rowid").fetchall()
+    names = {name for _, name in rows}
+    number = 1
+    for rowid, name in rows:
+        if name and name.strip():
+            continue
+        while (replacement := f"未命名预设 {number}") in names:
+            number += 1
+        connection.execute("UPDATE furnace_presets SET name = ? WHERE rowid = ?", (replacement, rowid))
+        number += 1
+
+def _backfill_environment(connection: sqlite3.Connection) -> None:
+    """旧设备历史只精确到秒，仅回填有明确起止时刻的执行。"""
+    runs = connection.execute("SELECT id, start_time, end_time FROM executions WHERE start_time IS NOT NULL AND end_time IS NOT NULL")
+    for execution_id, start, end in runs:
+        try:
+            lower, upper = (datetime.fromisoformat(stamp) for stamp in (start, end))
+        except (TypeError, ValueError):
+            continue
+        since = ceil((lower if lower.tzinfo else lower.replace(tzinfo=timezone.utc)).timestamp())
+        until = floor((upper if upper.tzinfo else upper.replace(tzinfo=timezone.utc)).timestamp())
+        for table, address, value in (
+            ("furnace_metrics_recent", "NULL", "pv"),
+            ("mfc_samples", "address", "flow_sccm"),
+        ):
+            connection.execute(f"""
+                INSERT INTO execution_environment_samples (execution_id, timestamp, address, value)
+                SELECT ?, strftime('%Y-%m-%dT%H:%M:%f000Z', timestamp, 'unixepoch'), {address}, {value}
+                FROM {table} WHERE timestamp BETWEEN ? AND ? AND {value} IS NOT NULL
+            """, (execution_id, since, until))

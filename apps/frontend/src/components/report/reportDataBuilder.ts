@@ -1,4 +1,5 @@
 import { buildReportCharts } from './reportCharts';
+import { buildEnvironmentView } from './reportEnvironment';
 import {
   type ReportArtifactInfo,
   type ReportData,
@@ -298,12 +299,15 @@ export function buildReportData(payload: ExecutionReport): ReportData {
   const pathConfig = payload.pathConfig;
   const generatedAt = toIsoString(payload.generatedAt ?? new Date().toISOString());
   const startTime = toIsoString(meta.startedAt);
-  const endTime = toIsoString(meta.endedAt ?? meta.startedAt ?? generatedAt);
-  const durationSeconds = Math.max(0, Math.round(Number(meta.durationMs ?? 0) / 1000));
+  const endTime = meta.endedAt;
+  const durationSeconds = meta.durationMs == null ? null : Math.max(0, Math.round(meta.durationMs / 1000));
 
   const nodes = buildReportNodes(workflowNodes, steps);
   const artifactDetails = buildArtifacts(payload.artifacts, nodes);
   const warningDetails = buildWarnings(payload.warningFlags);
+  const environment = buildEnvironmentView(payload);
+  const charts = buildReportCharts(payload.measurementCurves, workflowNodes, pathConfig.electrodeAreaCm2);
+  if (environment) charts.unshift(environment.chart);
 
   return {
     projectName: String(
@@ -329,13 +333,15 @@ export function buildReportData(payload: ExecutionReport): ReportData {
     artifacts: artifactDetails.length,
     warningDetails,
     electrodeAreaCm2: pathConfig.electrodeAreaCm2 ?? null,
-    charts: buildReportCharts(payload.measurementCurves, workflowNodes, pathConfig.electrodeAreaCm2),
+    charts,
+    environmentSteps: environment?.steps,
     artifactDetails,
     nodes,
   };
 }
 
-export function formatDuration(seconds: number): string {
+export function formatDuration(seconds: number | null): string {
+  if (seconds == null) return '未记录';
   if (!Number.isFinite(seconds) || seconds <= 0) {
     return '0s';
   }
@@ -354,7 +360,8 @@ export function formatDuration(seconds: number): string {
   return parts.join(' ');
 }
 
-export function formatDateTime(value: string): string {
+export function formatDateTime(value: string | null): string {
+  if (!value) return '未记录';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) {
     return '-';

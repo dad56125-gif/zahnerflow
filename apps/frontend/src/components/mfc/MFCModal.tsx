@@ -62,12 +62,13 @@ export const MFCModal: React.FC<MFCModalProps> = ({
     const totalFlow = mfcState.devices.reduce((sum, item) => sum + (Number(item.flowSccm) || 0), 0);
     const totalSetFlow = mfcState.devices.reduce((sum, item) => sum + (Number(item.setFlow) || 0), 0);
     const totalCapacity = mfcState.devices.reduce((sum, item) => sum + (Number(item.maxFlowSccm) || 0), 0);
-    const activeDevices = mfcState.devices.filter((item) => Number(item.setFlow) > 0).length;
+    const allRangesKnown = mfcState.devices.every((item) => item.maxFlowSccm != null);
+    const activeDevices = mfcState.devices.filter((item) => item.digitalSetpointPercent > 0).length;
     const capacityPercent = totalCapacity > 0 ? (totalFlow / totalCapacity) * 100 : 0;
     const setpointPercent = totalCapacity > 0 ? (totalSetFlow / totalCapacity) * 100 : 0;
-    return { totalFlow, totalSetFlow, totalCapacity, activeDevices, capacityPercent, setpointPercent };
+    return { totalFlow, totalSetFlow, totalCapacity, activeDevices, capacityPercent, setpointPercent, allRangesKnown };
   }, [mfcState.devices]);
-  const formatFlow = (value: number) => value.toFixed(1);
+  const formatFlow = (value: number) => flowSummary.allRangesKnown ? value.toFixed(1) : '—';
   const isConnected = mfcState.connection_status === 'connected';
   const isCommunicationError = mfcState.connection_status === 'error'
     && (mfcState.runtime_state?.connectionStatus === 'communication_error'
@@ -236,8 +237,7 @@ export const MFCModal: React.FC<MFCModalProps> = ({
                     <div className="mfc__empty">
                       <div className="mfc__empty-icon"><UiIconSvg name="signal" /></div>
                       <h4><SpacedCjkText text="未发现MFC设备" /></h4>
-                      <p><SpacedCjkText text="正在扫描端口设备..." /></p>
-                      <span className="mfc__empty-hint"><SpacedCjkText text="长时间无响应请检查连接" /></span>
+                      <p><SpacedCjkText text="请检查设备电源和接线，然后点击“重新扫描”。" /></p>
                     </div>
                   ) : (
                     <div className="mfc__sections">
@@ -303,9 +303,9 @@ export const MFCModal: React.FC<MFCModalProps> = ({
                     </div>
                     <div className="device-dashboard__runtime-card">
                       <span className="device-dashboard__tile-label"><SpacedCjkText text="设定占用" /></span>
-                      <span className="device-dashboard__runtime-value">{Math.round(flowSummary.setpointPercent)} %</span>
+                      <span className="device-dashboard__runtime-value">{flowSummary.allRangesKnown ? Math.round(flowSummary.setpointPercent) : '—'} %</span>
                       <div className="device-dashboard__runtime-track">
-                        <progress value={clampPercent(flowSummary.setpointPercent)} max={100} />
+                        <progress value={flowSummary.allRangesKnown ? clampPercent(flowSummary.setpointPercent) : undefined} max={100} />
                       </div>
                     </div>
                     <div className="device-dashboard__runtime-card">

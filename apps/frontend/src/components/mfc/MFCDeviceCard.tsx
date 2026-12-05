@@ -49,17 +49,6 @@ export const MFCDeviceCard: React.FC<MFCDeviceCardProps> = ({
     return () => window.clearTimeout(timeoutId);
   }, [isSettingFlow]);
 
-  // 计算流量柱状图高度
-  const getFlowBarHeight = useCallback(() => {
-    if (device.maxFlowSccm === 0) return 0;
-    return (device.flowSccm / device.maxFlowSccm) * 100;
-  }, [device.flowSccm, device.maxFlowSccm]);
-
-  const getSetFlowBarHeight = useCallback(() => {
-    if (device.maxFlowSccm === 0) return 0;
-    return (device.setFlow / device.maxFlowSccm) * 100;
-  }, [device.setFlow, device.maxFlowSccm]);
-
   // 获取状态颜色
   const getStatusColor = useCallback(() => {
     switch (device.status) {
@@ -81,7 +70,11 @@ export const MFCDeviceCard: React.FC<MFCDeviceCardProps> = ({
       setError('请输入有效数字');
       return;
     }
-    if (sccm < 0 || sccm > device.maxFlowSccm) {
+    if (device.maxFlowSccm == null && sccm !== 0) {
+      setError('量程未知，请重新扫描，当前仅可设为零');
+      return;
+    }
+    if (sccm < 0 || (device.maxFlowSccm != null && sccm > device.maxFlowSccm)) {
       setError(`范围 0 - ${device.maxFlowSccm}`);
       return;
     }
@@ -111,15 +104,8 @@ export const MFCDeviceCard: React.FC<MFCDeviceCardProps> = ({
     setError(null);
   }, []);
 
-  const formatFlow = useCallback((flow: number) => {
-    return (flow ?? 0).toFixed(1);
-  }, []);
-
-  const getPercent = useCallback((flow: number) => {
-    if (!device.maxFlowSccm) return '0';
-    return ((flow / device.maxFlowSccm) * 100).toFixed(0);
-  }, [device.maxFlowSccm]);
-  const isActiveDevice = Number(device.setFlow) > 0;
+  const formatFlow = (flow: number | null) => flow == null ? '—' : flow.toFixed(1);
+  const isActiveDevice = device.digitalSetpointPercent > 0;
 
   return (
     <div data-tutorial-mfc-address={device.address} className={`mfc__card ${isActiveDevice ? 'is-active-device' : 'is-idle-device'} ${loading ? 'is-loading' : ''} ${disabled ? 'is-disabled' : ''}`}>
@@ -128,7 +114,7 @@ export const MFCDeviceCard: React.FC<MFCDeviceCardProps> = ({
         <div className="mfc__card-title">
           <span className="mfc__addr">{device.address}</span>
           <span className="mfc__gas">{device.gasType}</span>
-          <span className="mfc__max">{device.maxFlowSccm} sccm</span>
+          <span className="mfc__max">{device.maxFlowSccm == null ? '量程未知，请重新扫描' : `${device.maxFlowSccm} sccm`}</span>
         </div>
         <div className="mfc__status" style={{ color: getStatusColor() }}>●</div>
       </div>
@@ -158,7 +144,7 @@ export const MFCDeviceCard: React.FC<MFCDeviceCardProps> = ({
               onKeyDown={handleKeyDown}
               disabled={disabled || stale || loading}
               min="0"
-              max={device.maxFlowSccm}
+              max={device.maxFlowSccm ?? 0}
               step="0.1"
               className="input mfc__input"
               placeholder="sccm"
@@ -182,18 +168,18 @@ export const MFCDeviceCard: React.FC<MFCDeviceCardProps> = ({
             <div className="mfc__bar-col">
               <div className="mfc__bar-wrap">
                 <div className="mfc__bar-bg">
-                  <div className="mfc__bar-fill mfc__bar-fill--actual" style={{ height: `${getFlowBarHeight()}%` }} />
+                  <div className="mfc__bar-fill mfc__bar-fill--actual" style={{ height: `${device.flowPercent}%` }} />
                 </div>
               </div>
-              <span className="mfc__bar-label">{getPercent(device.flowSccm)}%</span>
+              <span className="mfc__bar-label">{device.flowPercent.toFixed(0)}%</span>
             </div>
             <div className="mfc__bar-col">
               <div className="mfc__bar-wrap">
                 <div className="mfc__bar-bg">
-                  <div className="mfc__bar-fill mfc__bar-fill--setpoint" style={{ height: `${getSetFlowBarHeight()}%` }} />
+                  <div className="mfc__bar-fill mfc__bar-fill--setpoint" style={{ height: `${device.digitalSetpointPercent}%` }} />
                 </div>
               </div>
-              <span className="mfc__bar-label">{getPercent(device.setFlow)}%</span>
+              <span className="mfc__bar-label">{device.digitalSetpointPercent.toFixed(0)}%</span>
             </div>
           </div>
         )}

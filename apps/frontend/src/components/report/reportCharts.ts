@@ -9,6 +9,9 @@ import { formatIterationPath, toIterationPath } from '../../utils/iterationPath'
 echarts.use([LineChart, ScatterChart, GridComponent, LegendComponent, DataZoomComponent, MarkPointComponent, GraphicComponent, CanvasRenderer, SVGRenderer]);
 
 export interface ReportChartImage {
+  /** 与 ECharts series 顺序一致，使用后端真实展开工步号。 */
+  stepIndices?: number[];
+  timeAxis?: boolean;
   key: string;
   title: string;
   group: string;
@@ -19,6 +22,7 @@ export interface ReportChartImage {
 }
 
 interface CurveEntry {
+  stepIndex: number;
   series: ReportCurveSeries;
   label: string;
   temperature: number | null;
@@ -69,7 +73,7 @@ export function buildReportCharts(curves: ReportMeasurementCurve[], nodes: Array
       const kind = curve.nodeType === 'ocp_measurement' ? 'OCV' : series.name;
       const key = JSON.stringify([group, condition ? curve.nodeType : curve.nodeId, series.name, series.xLabel, series.yLabel]);
       const comparison = comparisons.get(key) || { group, title: `${group} · ${kind}`, ocv: curve.nodeType === 'ocp_measurement', mode: condition?.mode, entries: [] };
-      comparison.entries.push({ series, temperature: condition?.temperature ?? null, repeat,
+      comparison.entries.push({ series, stepIndex: curve.unrolledIndex, temperature: condition?.temperature ?? null, repeat,
         label: `${condition ? `${condition.temperature}°C` : step}${iteration ? ` · ${iteration}` : ''} · #${curve.unrolledIndex + 1}` });
       comparisons.set(key, comparison);
     }
@@ -133,7 +137,7 @@ export function buildReportCharts(curves: ReportMeasurementCurve[], nodes: Array
               },
             })),
           } : undefined,
-          smooth: false, showSymbol: false, symbol: ['circle', 'triangle', 'rect', 'diamond'][entry.repeat % 4], symbolSize: 4,
+          smooth: false, triggerLineEvent: true, showSymbol: false, symbol: ['circle', 'triangle', 'rect', 'diamond'][entry.repeat % 4], symbolSize: 4,
           lineStyle: { width: 1.5, type: ['solid', 'dashed', 'dotted'][entry.repeat % 3] },
           itemStyle: { color: colors[Math.max(0, temperatures.indexOf(entry.temperature ?? NaN)) % colors.length] },
         })),
@@ -158,7 +162,7 @@ export function buildReportCharts(curves: ReportMeasurementCurve[], nodes: Array
           const extreme = axis === 0 ? extrema.current : extrema.power;
           return { name: entry.label, type: 'line', yAxisIndex: axis,
             data: entry.series.points.map(([voltage, current]) => [currentForDisplay(current), axis === 0 ? voltage : powerForDisplay(voltage * current)]),
-            smooth: false, showSymbol: false, clip: true,
+            smooth: false, triggerLineEvent: true, showSymbol: false, clip: true,
             lineStyle: { width: 1.5, type: axis === 0 ? 'solid' : 'dashed' },
             symbol: ['circle', 'triangle', 'rect', 'diamond'][entry.repeat % 4],
             itemStyle: { color: colors[Math.max(0, temperatures.indexOf(entry.temperature ?? NaN)) % colors.length] },
@@ -173,6 +177,9 @@ export function buildReportCharts(curves: ReportMeasurementCurve[], nodes: Array
           style: { text: electrolysis ? `电解：电压—${currentTitle}` : `实线：电压（左轴）    虚线：${powerTitle}（右轴）`, fill: '#374151', fontSize: 11 } }];
       }
       return { key, title: comparison.title, group: comparison.group,
+        stepIndices: comparison.entries.flatMap(entry => first.name === 'LSV' && comparison.mode !== '电解'
+          ? [entry.stepIndex, entry.stepIndex] : [entry.stepIndex]),
+        timeAxis: first.xLabel === '时间 (s)',
         pointCount: comparison.entries.reduce((count, entry) => count + entry.series.points.length, 0),
         option };
   });
@@ -191,23 +198,31 @@ export function groupReportCharts(charts: ReportChartImage[]): Array<{ title: st
 
 export function reportChartImages(charts: ReportChartImage[], container?: HTMLElement): ReportChartImage[] {
   const elements = container ? Array.from(container.querySelectorAll<HTMLElement>('[data-report-chart]')) : [];
+  const messages = container ? Array.from(container.querySelectorAll<HTMLElement>('[data-report-chart-message]')) : [];
   return charts.map((chart) => {
     if (!chart.option) return chart;
+    const message = messages.find(item => item.dataset.reportChartMessage === chart.key);
+    if (message?.getAttribute('aria-busy') === 'true') throw new Error('工步环境记录仍在加载，请稍后导出');
+    if (message) return { ...chart, title: message.dataset.reportTitle || chart.title,
+      error: message.textContent || '暂无记录', option: undefined, pointCount: 0 };
     const element = elements.find((item) => item.dataset.reportChart === chart.key);
     const live = element && echarts.getInstanceByDom(element);
     if (container && !live) throw new Error('图表尚未加载完成，请稍后导出');
     const renderer = echarts.init(null, undefined, { renderer: 'svg', ssr: true,
       width: live?.getWidth() || 720, height: live?.getHeight() || 480 });
     try {
-      renderer.setOption(live ? live.getOption() : chart.option);
+      const option = live ? live.getOption() : chart.option;
+      renderer.setOption(option);
       const axis = { nameTextStyle: { color: '#374151' }, axisLabel: { color: '#374151' },
         axisLine: { lineStyle: { color: '#374151' } }, splitLine: { lineStyle: { color: '#e5e7eb' } } };
       renderer.setOption({ backgroundColor: '#ffffff', textStyle: { color: '#374151' },
-        legend: { textStyle: { color: '#374151' } }, xAxis: axis, yAxis: (Array.isArray(chart.option.yAxis) ? chart.option.yAxis : [chart.option.yAxis]).map(() => axis),
+        legend: { textStyle: { color: '#374151' } }, xAxis: axis, yAxis: (Array.isArray(option.yAxis) ? option.yAxis : [option.yAxis]).map(() => axis),
         ...(chart.option.graphic ? { graphic: { elements: [{ style: { fill: '#374151' } }] } } : {}),
-        series: ((chart.option.series || []) as Array<unknown>).map(() => ({ markPoint: { label: { color: '#374151' } } })),
+        series: ((option.series || []) as Array<unknown>).map(() => ({ markPoint: { label: { color: '#374151' } } })),
       });
-      return { ...chart, image: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(renderer.renderToSVGString())}` };
+      return { ...chart, pointCount: Number(element?.dataset.reportPoints ?? chart.pointCount),
+        title: element?.getAttribute('aria-label') || chart.title,
+        image: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(renderer.renderToSVGString())}` };
     } finally { renderer.dispose(); }
   });
 }

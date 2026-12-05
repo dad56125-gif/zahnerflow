@@ -18,6 +18,9 @@ interface UserProviderProps {
 export const UserProvider: React.FC<UserProviderProps> = ({ children }) => {
   const [currentUser, setCurrentUserState] = useState<string>('');
   const [users, setUsers] = useState<User[]>([]);
+  const currentProfileId = users.find(profile => profile.user === currentUser)?.id ?? '';
+  const selectedProfileRef = useRef(currentProfileId);
+  selectedProfileRef.current = currentProfileId;
   const [usersLoadError, setUsersLoadError] = useState<string | null>(null);
   const [currentUserAvatar, setCurrentUserAvatarState] = useState<string>('');
 
@@ -30,13 +33,13 @@ export const UserProvider: React.FC<UserProviderProps> = ({ children }) => {
   /**
    * 从后端加载用户的配置（使用统一的用户配置 API）
    */
-  const loadUserPathConfig = useCallback(async (user: string) => {
-    if (!user) return;
+  const loadUserPathConfig = useCallback(async (profile: User) => {
+    const { user, id } = profile;
 
     const requestId = ++configRequestRef.current;
     try {
       // 使用新的统一用户配置 API
-      const response = await runtimeClient.users.getSettings<UserSettingsResponse>(user);
+      const response = await runtimeClient.users.getSettings<UserSettingsResponse>(user, id);
       if (requestId !== configRequestRef.current) return;
       if (response?.success) {
         if (response.settings?.filePath) {
@@ -65,13 +68,13 @@ export const UserProvider: React.FC<UserProviderProps> = ({ children }) => {
     try {
       const response = await runtimeClient.users.list();
       if (!response || !Array.isArray(response.users)) throw new Error('用户列表响应格式无效');
-      const userList = response.users.map(profile => profile.user);
       setUsers(response.users);
       if (selectionVersion !== configRequestRef.current) return;
       const savedUser = appStorage.getItem('currentUser');
-      if (savedUser && userList.includes(savedUser)) {
-        setCurrentUserState(savedUser);
-        await loadUserPathConfig(savedUser);
+      const savedProfile = response.users.find(profile => profile.user === savedUser);
+      if (savedProfile) {
+        setCurrentUserState(savedProfile.user);
+        await loadUserPathConfig(savedProfile);
       } else if (savedUser) {
         appStorage.removeItem('currentUser');
         setCurrentUserState('');
@@ -97,14 +100,8 @@ export const UserProvider: React.FC<UserProviderProps> = ({ children }) => {
     setCurrentUserAvatarState('');
     appStorage.setItem('currentUser', user);
 
-    // 加载该用户的路径配置
-    if (user) {
-      loadUserPathConfig(user);
-    } else {
-      // 用户被清空时，重置路径配置
-      setFilePathConfigState(DEFAULT_FILE_PATH_CONFIG);
-      setCurrentUserAvatarState('');
-    }
+    const profile = users.find(item => item.user === user);
+    if (profile) void loadUserPathConfig(profile);
   };
 
   /**
@@ -114,14 +111,14 @@ export const UserProvider: React.FC<UserProviderProps> = ({ children }) => {
     setFilePathConfigState(config);
 
     // 使用新的统一用户配置 API 保存
-    if (currentUser && options.persist !== false) {
+    if (currentProfileId && options.persist !== false) {
       try {
-        await runtimeClient.users.saveSettingsSection(currentUser, 'filePath', config);
+        await runtimeClient.users.saveSettingsSection(currentUser, 'filePath', config, currentProfileId);
       } catch (error) {
         console.warn(`[UserContext] 保存用户路径配置失败:`, error);
       }
     }
-  }, [currentUser]);
+  }, [currentUser, currentProfileId]);
 
   const clearSample = useCallback(() => {
     setFilePathConfigState(config => ({ ...config, individualName: '', electrodeAreaCm2: null }));
@@ -153,12 +150,12 @@ export const UserProvider: React.FC<UserProviderProps> = ({ children }) => {
     }
   };
 
-  const deleteUser = async (user: string): Promise<boolean> => {
-    const response = await runtimeClient.users.delete(user);
+  const deleteUser = async (profile: User): Promise<boolean> => {
+    const response = await runtimeClient.users.delete(profile.user, profile.id);
 
     if (response.success) {
-      setUsers(prev => prev.filter(u => u.user !== user));
-      if (currentUser === user) {
+      setUsers(prev => prev.filter(u => u.id !== profile.id));
+      if (selectedProfileRef.current === profile.id) {
         ++configRequestRef.current;
         setCurrentUserAvatarState('');
         setCurrentUserState('');
@@ -195,6 +192,7 @@ export const UserProvider: React.FC<UserProviderProps> = ({ children }) => {
 
   const value: UserContextValue = {
     currentUser,
+    currentProfileId,
     setCurrentUser,
     users,
     usersLoadError,

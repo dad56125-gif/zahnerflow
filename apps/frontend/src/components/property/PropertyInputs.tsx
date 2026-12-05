@@ -321,7 +321,7 @@ export const TemperatureInput: React.FC<BaseInputProps> = (props) => {
 export const GasFlowInput: React.FC<BaseInputProps & { availableDevices: MfcDeviceInfo[]; selectedDevice?: MfcDeviceInfo }> = (props) => {
   const { paramKey, availableDevices, selectedDevice: configuredDevice, value, defaultValue, onChange, dropdownState, disabled } = props;
   const scannedValues: Record<string, NodeParameterValue | undefined> = {
-    maxFlowSccm: configuredDevice?.maxFlowSccm,
+    maxFlowSccm: configuredDevice && configuredDevice.maxFlowSccm == null ? '量程未知' : configuredDevice?.maxFlowSccm,
     deviceAddress: configuredDevice?.address,
     gasType: configuredDevice?.gasType,
   };

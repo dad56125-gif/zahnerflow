@@ -30,6 +30,14 @@ def from_db_timestamp(ts: int) -> str:
     return datetime.utcfromtimestamp(ts).isoformat() + 'Z'
 
 
+def _archive_sample(execution_id: str | None, timestamp: str, address: int | None, value: float, gas_type: str | None = None) -> None:
+    if execution_id:
+        db.conn.execute(
+            "INSERT INTO execution_environment_samples (execution_id, timestamp, address, value, gas_type) "
+            "VALUES (?, ?, ?, ?, ?)", (execution_id, timestamp, address, value, gas_type),
+        )
+
+
 def cleanup_old_raw_samples(table: str, timestamp_column: str = "timestamp") -> None:
     cutoff = int(time.time()) - RAW_SAMPLE_RETENTION_SECONDS
     db.conn.execute(f"DELETE FROM {table} WHERE {timestamp_column} < ?", (cutoff,))
@@ -129,18 +137,18 @@ class FurnaceDataService:
         }
 
     def create_preset(self, name: str, segments: list, summary: str = "") -> dict:
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError("Preset name must be non-empty text")
         segments = validate_furnace_program_segments(segments)
         now = utc_now_iso()
-        try:
-            db.conn.execute(
-                "INSERT INTO furnace_presets (name, segments_json, summary, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+        with db.write_transaction() as conn:
+            cursor = conn.execute(
+                "INSERT INTO furnace_presets (name, segments_json, summary, created_at, updated_at) VALUES (?, ?, ?, ?, ?) "
+                "ON CONFLICT(name) DO NOTHING",
                 (name, json.dumps(segments), summary, now, now),
             )
-            db.conn.commit()
-        except Exception as e:
-            if "UNIQUE constraint" in str(e):
+            if not cursor.rowcount:
                 raise ValueError("Preset name already exists")
-            raise
         return {"name": name, "segments": segments, "summary": summary, "createdAt": now, "updatedAt": now}
 
     def update_preset(self, name: str, segments: list) -> dict:
@@ -180,13 +188,15 @@ class FurnaceDataService:
     # ---------- 采样数据 ----------
 
     def add_sample(self, pv: float, sv: float, mv: float, status_code: int = 0,
-                   segment: int = 0, segment_time: float = 0, segment_time_set: float = 0):
-        ts = int(time.time())
+                   segment: int = 0, segment_time: float = 0, segment_time_set: float = 0, *, timestamp: str | None = None, execution_id: str | None = None):
+        timestamp = timestamp or utc_now_iso()
+        ts = to_db_timestamp(timestamp)
         cleanup_old_raw_samples("furnace_metrics_recent")
         db.conn.execute(
             "INSERT OR IGNORE INTO furnace_metrics_recent (timestamp, pv, sv, mv, status_code, segment, segment_time, segment_time_set) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             (ts, pv, sv, mv, status_code, segment, segment_time, segment_time_set),
         )
+        _archive_sample(execution_id, timestamp, None, pv)
         db.conn.commit()
 
     def query_samples(self, from_ts: str = None, to_ts: str = None, limit: int = None, downsample: int = None) -> list:
@@ -326,13 +336,16 @@ class MfcDataService:
     """MFC 流量采样写入与查询"""
 
     def add_flow_sample(self, address: int, flow_sccm: float, flow_percent: float = 0,
-                        digital_setpoint_percent: float = 0, active_setpoint_percent: float = 0):
-        ts = int(time.time())
+                        digital_setpoint_percent: float = 0, active_setpoint_percent: float = 0, *, gas_type: str | None = None,
+                        timestamp: str | None = None, execution_id: str | None = None):
+        timestamp = timestamp or utc_now_iso()
+        ts = to_db_timestamp(timestamp)
         cleanup_old_raw_samples("mfc_samples")
         db.conn.execute(
             "INSERT INTO mfc_samples (timestamp, address, flow_sccm, flow_percent, setpoint, active_setpoint) VALUES (?, ?, ?, ?, ?, ?)",
             (ts, address, flow_sccm, flow_percent, digital_setpoint_percent, active_setpoint_percent),
         )
+        _archive_sample(execution_id, timestamp, address, flow_sccm, gas_type)
         db.conn.commit()
 
     def query_flow_history(self, device_address: int = None, from_ts: str = None,

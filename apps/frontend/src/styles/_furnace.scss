@@ -711,10 +711,7 @@
 
   .device-dashboard__pv-value,
   .device-dashboard__pill-value,
-  .device-dashboard__mini-value,
-  .device-dashboard__runtime-value,
-  .device-dashboard__metric-value,
-  .device-dashboard__status-value {
+  .device-dashboard__runtime-value {
     font-family: var(--device-number-font);
     font-feature-settings: "tnum" 1;
     font-weight: 800;

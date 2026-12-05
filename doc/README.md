@@ -1,18 +1,19 @@
 # 项目文档目录与维护规则
 
-状态：当前规则。复核日期：2026-10-23。受版本管理的 Markdown 已从 41 份收敛至 18 份；22 份过期或重复文档及两份失效 MCP 配置经确认删除；GEMINI.md 按用户明确要求移除，所有代理统一使用 AGENTS.md。
+文档按当前使用、固定基线研究和历史追溯组织。项目模块与运行入口见[项目树](../README.md#代码地图)。
 
 ## 日常入口
 
 | 文档 | 职责 |
 | --- | --- |
 | [项目介绍](../README.md) | 产品能力与代码地图 |
-| [安装与启动](../INSTALL.md) | 环境、启动、构建、数据目录与发布验收 |
+| [安装与启动](../INSTALL.md) | 环境、启动、构建、数据目录与历史验收入口 |
 | [代理指南](../AGENTS.md) | 所有代码代理的唯一入口、版本与提交规则 |
 | [维护纪律](../.memory/rules.md) | 文档先行、语言、设计变更格式 |
 | [当前设计](../.memory/design.md) | 架构、运行时、设备、数据流和接口的现行约束 |
 | [设计变更](../.memory/changelog.md) / [发布日志](../CHANGELOG.md) | 原因与验证 / 用户可见版本变化 |
 | [来源登记](architecture/source-of-truth.md) | 定义文件、生成关系、消费者与人工同步点 |
+| [项目脉络与常见问题](guides/project-history.md) | 版本演进、问题定位和按来源去重的历史对话索引 |
 | [CLI 使用](guides/cli-agent.md) | 命令行接入同一运行时 |
 | [数据规范](reference/data-contracts.md) | 命名、单位与文件输出 |
 | [视觉规范](reference/design-system.md) | 当前令牌、样式及复用约束 |
@@ -24,7 +25,7 @@
 - [功能全景](research/feature-network/README.md)：2026-10-08、2.12.0 的图、证据和问题分类，不代表当前主线验收。
 - [版本演进](research/release-evolution/README.md)：用户指定基线、逐提交账本、版本快照与历史证据定位。个人技能持有绘图流程，项目只保存具体数据。
 
-这两个入口随各自数据保留；旧单次任务报告不再各设常驻入口。JSON、HTML、截图、发布基线与测量数据不在本次删除范围。
+研究目录同时保存生成输入、离线图和验证证据，使用时按各自 README 核对基线。
 
 ## 目录
 
@@ -36,7 +37,7 @@ CHANGELOG.md            应用发布记录
 doc/
   README.md             本目录与维护规则
   architecture/         来源登记
-  guides/               CLI 使用
+  guides/               CLI 使用、项目脉络与常见问题
   reference/            数据、视觉、停止规范
   tutorial-*.md         三份不同职责的教学说明
   research/
@@ -57,40 +58,4 @@ doc/
 
 ## 历史追溯
 
-以下原件均已核验存在于 Git 提交 `237547c92d4950d857d8cf3c9296e3b55e32e637`，无需再复制成一份大归档。可离线执行 `git show 237547c92d4950d857d8cf3c9296e3b55e32e637:<原路径>` 查看，或从 Git 历史恢复。新设计不受历史任务指令约束。
-
-已移除以下 23 份 Markdown，现存 18 份的职责见上文：
-
-- `doc/insight/1.0.0/README.md`
-- `doc/insight/1.0.0/changelog-full-history.md`
-- `doc/insight/1.0.0/changelog-summary.md`
-- `doc/insight/1.0.0/decisions.md`
-- `doc/insight/1.0.0/design-archive.md`
-- `doc/insight/1.0.0/design-current-detail-archive.md`
-- `doc/insight/1.0.0/frontend_bem_enforcement_audit.md`
-- `doc/insight/1.0.0/frontend_checkpoint_2026-06-19_bem_pause.md`
-- `doc/insight/1.0.0/lessons-learned.md`
-- `doc/insight/1.0.0/next-version-notes.md`
-- `doc/insight/1.0.0/运行时间估算与倒计时功能设计.md`
-- `doc/insight/2.2.1/README.md`
-- `doc/insight/2.2.1/optimization-progress.md`
-- `doc/insight/2.2.1/optimization-results-2026-09-08.md`
-- `doc/insight/2.2.1/project-assessment-2026-09-07.md`
-- `doc/research/desktop-baseline-update-tree-2026-10-07.md`
-- `doc/research/execution-diagnostics-2026-10-07.md`
-- `doc/research/unroll-modal-redesign-2026-09-20.md`
-- `doc/research/update-entry-placement-2026-10-19.md`
-- `doc/research/feature-network/findings.md`
-- `GEMINI.md`
-- `handoff.MD`
-- `功能设计.MD`
-
-承接关系：1.0.0/2.2.1 的现行规则已由当前设计和来源登记维护，历史原件保留在 Git；展开、诊断和更新实施规则归当前设计，发布身份由 INSTALL 与演进入口追溯；面积需求归来源登记；功能调查问题分类合入该目录 README；过期交接不再承担当前任务入口。
-
-## 本地目录清理（2026-10-23）
-
-经用户确认删除 `.agents/`、`.playwright-mcp/`、`.pytest_cache/`、`.codex-run/pyinstaller-build/`，共 83,450,141 字节；这些旧任务输出、浏览器验证副本和可重建缓存不属于应用运行依赖。历史记录里的对应本地证据路径不再保证可访问，受版本管理的研究 JSON/HTML/截图未删除。保留 `.git`、`.github`、`.memory`、`.venv` ；`.codex-run` 只保留后续核查可用的脚本和小体积验收记录；用户明确认为 `.git_backup_20260618` 无保留价值，已按要求删除，包含其独有历史对象；当前 `.git` 保留。
-
-本地只用于开发，不常驻保存旧安装包。2026-10-23 已核对远端 2.12.0、2.13.1、2.14.0 的安装包大小和 SHA256 与本地一致；用户同时授权删除未在远端找到的 1.0.0、1.0.5、1.0.6、2.11.2 本地旧安装包。已清理安装目录、提取副本、下载分片和后端发布产物（本阶段 5,554,915,732 字节），保留源码、开发依赖与正式实验数据。今后发布附件确认远端上传及摘要一致后清理本地安装包及打包临时副本。
-
-日常开发通过 INSTALL 中的 `pnpm desktop:dev` 打开 Electron；用户明确停用的 `start-all.bat`、`start-simulator.bat` 已移除。
+2026-10-23 收敛的旧文档可通过 `git show 237547c92d4950d857d8cf3c9296e3b55e32e637:<原路径>` 读取。原目录可用 `git ls-tree -r --name-only 237547c92d4950d857d8cf3c9296e3b55e32e637` 检索。历次清理的原因和范围见[设计变更记录](../.memory/changelog.md)的 `[文档-架构与来源]` 条目。

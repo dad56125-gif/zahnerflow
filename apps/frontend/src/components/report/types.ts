@@ -1,4 +1,5 @@
 import type { ReportChartImage } from './reportCharts';
+import type { EnvironmentStep } from './reportEnvironment';
 import type { UiIconName } from '../shared/uiIcons';
 import { NODE_CONFIGS } from '../../types/NodeConfiguration';
 
@@ -18,8 +19,8 @@ export interface ReportData {
   status: 'completed' | 'failed' | 'cancelled' | 'running' | 'pending';
   error?: string;
   startTime: string;
-  endTime: string;
-  durationSeconds: number;
+  endTime: string | null;
+  durationSeconds: number | null;
   generatedAt: string;
   warnings: number;
   artifacts: number;
@@ -27,6 +28,7 @@ export interface ReportData {
   artifactDetails: ReportArtifactInfo[];
   nodes: ReportNodeInfo[];
   charts: ReportChartImage[];
+  environmentSteps?: EnvironmentStep[];
 }
 
 export interface ReportNodeInfo {
@@ -102,10 +104,11 @@ export interface WorkflowSummary {
 /** 单次执行摘要（展开后子项） */
 export interface RunSummary {
   id: string;
+  individualName?: string;
   status: 'completed' | 'failed' | 'cancelled' | 'running' | 'pending';
   startedAt: string;
   endedAt: string | null;
-  durationMs: number;
+  durationMs: number | null;
   error?: string | null;
   warningCount: number;
   artifactCount: number;

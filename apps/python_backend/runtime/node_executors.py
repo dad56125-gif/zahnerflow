@@ -20,6 +20,9 @@ from runtime.temperature_control import estimate_remaining_temperature_seconds, 
 from shared.contracts.events import WORKFLOW_EIS, WORKFLOW_MEASUREMENT
 
 
+MFC_REACH_TIMEOUT_SECONDS = 120
+
+
 class NodeExecutor:
     def __init__(self, context: NodeExecutionContext):
         self.context = context
@@ -264,15 +267,27 @@ class NodeExecutor:
             self.control.check_cancelled()
             self.devices.mfc_set_setpoint(addr, target_flow)
             try:
-                for _ in range(stabilization_time):
-                    if self.control.wait_for_cancel(1.0):
-                        break
+                stable_since = None
+                latest_start = time.monotonic() + MFC_REACH_TIMEOUT_SECONDS
+                deadline = latest_start + stabilization_time
+                while stabilization_time > 0:
+                    self.control.check_cancelled()
                     status = self.devices.mfc_read_status(addr)
-                    flow = status.get("flowSccm", 0)
-                    if target_flow == 0 and -10 <= flow <= 4:
+                    flow = status.get("flowSccm")
+                    if flow is None or not math.isfinite(flow):
+                        raise ValueError(f"MFC {addr} 读数不可用，无法确认流量稳定")
+                    now = time.monotonic()
+                    in_range = -10 <= flow <= 4 if target_flow == 0 else abs(flow - target_flow) <= target_flow * 0.05
+                    if not in_range:
+                        stable_since = None
+                    elif stable_since is None:
+                        stable_since = now
+                    if stable_since is not None and stable_since <= latest_start and now - stable_since >= stabilization_time:
                         break
-                    if target_flow and abs(flow - target_flow) / target_flow <= 0.05:
-                        break
+                    missed_start = now >= latest_start and (stable_since is None or stable_since > latest_start)
+                    if missed_start or now >= deadline:
+                        raise TimeoutError(f"MFC {addr} 流量未稳定，目标 {target_flow:g} sccm，最后读数 {flow:g} sccm")
+                    self.control.wait_for_cancel(min(1.0, deadline - now))
             finally:
                 if self.control.cancel_requested:
                     self.devices.mfc_set_setpoint(addr, 0)

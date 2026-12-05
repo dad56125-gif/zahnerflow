@@ -27,6 +27,8 @@ uv run zahnerflow status
 | 4 | 网络/响应错误，或等待终态超时 |
 | 130 | 中断客户端；不会自动取消后端实验 |
 
+`--url` 中的 IPv6 方括号不完整或端口无效时，CLI 返回 `INVALID_URL` 和退出码 2。
+
 ## 从发现到执行
 
 ```powershell
@@ -78,7 +80,9 @@ uv run zahnerflow report exec_...
 
 不传执行 ID 时，控制命令先读取当前 ID，再用该 ID 发出命令；后端拒绝陈旧 ID。终态必须显式 `reset` 后才能新开实验。暂停阻止进入下一步骤，不会冻结正在进行的测量或当前等待计时；取消是协作式的，EIS 等不可中断步骤完成当前测量后才响应。
 
-`watch` 首次遇到执行后固定该 ID，因此后续 reset/新执行不会让观察对象悄悄变更。`--until-terminal` 的超时不会取消实验。
+`run --file` 复用实验文件时，电极面积属于文件中指定的项目和样品。用 `--project` 或 `--sample` 换成其他项目或样品后，旧面积应清空；要用新面积，请在同一文件中填写新项目、样品及 `pathConfig.electrodeAreaCm2`。
+
+`watch` 首次遇到执行后固定该 ID，因此后续 reset/新执行不会让观察对象悄悄变更。`--duration` 包括等待和读取响应的时间，只输出在期限内收全的快照。普通观察到期退出码为 0，`--until-terminal` 在期限内未观察到终态时返回 `WATCH_TIMEOUT`，退出码为 4。需要观察短实验时，把 `--interval` 设得比观察时长短。观察器退出后，实验继续按原计划运行。
 
 ## 设备与其他能力
 
@@ -104,6 +108,8 @@ uv run zahnerflow request POST /api/devices/mfc/setpoint --file setpoint.json
 `--file -` 从 stdin 接收 JSON，适合 Agent 管道调用。CLI 没有另写设备执行逻辑；可用路径和语义仍以运行中接口及 `routers/devices.py` 为准。
 
 MFC 连接后须扫描目标地址，再设置流量。例如内置模拟器的 N2 地址为 32，可把 `{"address":32}` 写入 `scan.json`，调用 `request POST /api/devices/mfc/scan --file scan.json`；流量节点的 `deviceSelection` 应使用扫描得到的地址与气体，例如 `32:N2`。连接成功不代表任意地址已可控制。
+
+设定流量时同时传入整数地址和目标流量，例如 `{"address":32,"sccm":15.25}`。将该路设为零时显式传 `"sccm":0`。
 
 ## App 显示与重连
 

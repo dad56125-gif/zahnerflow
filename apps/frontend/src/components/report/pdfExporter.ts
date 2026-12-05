@@ -1,4 +1,5 @@
 import { groupReportCharts, reportChartImages } from './reportCharts';
+import { environmentKey } from './reportEnvironment';
 import { getReportStatusText, reportErrorDetails } from './reportPresentation';
 import { formatDateTime, formatDuration } from './reportDataBuilder';
 import { STATUS_ICON_NAMES, type ReportData } from './types';
@@ -152,7 +153,7 @@ export function generateReportHtml(reportData: ReportData): string {
       </div>
       ${reportData.charts.length ? `
       <div class="report-section">
-        <h2 class="report-section-title">测量曲线</h2>
+        <h2 class="report-section-title">${reportData.charts.some(chart => chart.key === environmentKey) ? '实验曲线' : '测量曲线'}</h2>
         ${groupReportCharts(reportData.charts).map((group) => `<section><h3>${escapeHtml(group.title)}</h3>${group.charts.map((chart) => `<figure class="report-chart">
           <figcaption>${escapeHtml(chart.title)}</figcaption>
           ${chart.image ? `<img src="${escapeHtml(chart.image)}" alt="${escapeHtml(chart.title)}" width="720" height="480">` : ''}

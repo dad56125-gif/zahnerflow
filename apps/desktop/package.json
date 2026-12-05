@@ -1,13 +1,14 @@
 {
   "name": "zahnerflow-desktop",
-  "version": "2.15.0",
+  "version": "2.16.9",
   "description": "ZAHNERFLOW Electron desktop shell",
   "author": "ZAHNERFLOW Team",
   "private": true,
   "main": "dist/main.js",
   "type": "module",
   "scripts": {
-    "dev": "tsc -p tsconfig.json && electron dist/main.js",
+    "dev": "pnpm --filter @zahnerflow/types build && pnpm dev:launch",
+    "dev:launch": "tsc -p tsconfig.json && electron dist/main.js",
     "build": "node ../../scripts/check-version.mjs && tsc -p tsconfig.json",
     "pack": "node ../../scripts/check-version.mjs && pnpm --filter @zahnerflow/types build && pnpm --filter zahnerflow-flowgram build && pnpm --filter zahnerflow-desktop build && pnpm -w backend:dist && electron-builder --dir",
     "dist": "node ../../scripts/check-version.mjs && pnpm --filter @zahnerflow/types build && pnpm --filter zahnerflow-flowgram build && pnpm --filter zahnerflow-desktop build && pnpm -w backend:dist && electron-builder",

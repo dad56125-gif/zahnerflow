@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import json
+from sqlite3 import Connection
 
 from fastapi import HTTPException
 
-from database import db
+from database import db, get_next_counter
 from time_utils import utc_now_iso
 import workflow_features
 from workflow_identity import workflow_fingerprint
@@ -31,7 +32,7 @@ def workflow_row_by_id(workflow_id: str):
 def workflow_row_by_fingerprint(fingerprint: str):
     return db.conn.execute(
         """
-        SELECT id, json_data, fingerprint, based_on_workflow_id, feature_json
+        SELECT id, json_data, fingerprint, based_on_workflow_id, feature_json, feature_version
         FROM workflows
         WHERE fingerprint = ?
         ORDER BY created_at ASC
@@ -41,12 +42,12 @@ def workflow_row_by_fingerprint(fingerprint: str):
     ).fetchone()
 
 
-def process_workflow_nodes(nodes: list[dict]) -> list[dict]:
+def process_workflow_nodes(conn: Connection, nodes: list[dict]) -> list[dict]:
     processed_nodes = []
     for node in nodes:
         n_id = node.get("id")
         if not n_id or str(n_id).startswith("temp_"):
-            node_counter = db.get_next_counter("node")
+            node_counter = get_next_counter(conn, "node")
             n_id = f"n_{str(node_counter).rjust(8, '0')}"
         processed_nodes.append({**node, "id": n_id})
     return processed_nodes
@@ -69,33 +70,34 @@ def resolve_or_create_workflow(data: dict, based_on_workflow_id: str | None = No
     existing = workflow_row_by_fingerprint(fingerprint)
     if existing:
         workflow = workflow_from_row(existing)
-        workflow_features.ensure_workflow_feature(workflow["id"], workflow)
-        db.conn.commit()
+        if workflow_features.cached_workflow_feature(existing) is None:
+            with db.write_transaction() as conn:
+                workflow_features.ensure_workflow_feature(conn, workflow["id"])
         return workflow
 
-    next_counter = db.get_next_counter("workflow")
-    wf_id = f"wf_{str(next_counter).rjust(6, '0')}"
-    processed_nodes = process_workflow_nodes(data["nodes"])
+    with db.write_transaction() as conn:
+        next_counter = get_next_counter(conn, "workflow")
+        wf_id = f"wf_{str(next_counter).rjust(6, '0')}"
+        processed_nodes = process_workflow_nodes(conn, data["nodes"])
 
-    now = utc_now_iso()
-    wf = {
-        **data,
-        "id": wf_id,
-        "nodes": processed_nodes,
-        "fingerprint": fingerprint,
-        "createdAt": now,
-        "updatedAt": now,
-    }
-    if based_on_workflow_id:
-        wf["basedOnWorkflowId"] = based_on_workflow_id
-    feature = workflow_features.build_workflow_feature(wf)
-    db.conn.execute(
-        """
-        INSERT INTO workflows (id, json_data, fingerprint, based_on_workflow_id, feature_json, feature_version, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-        (wf_id, json.dumps(wf), fingerprint, based_on_workflow_id, json.dumps(feature, ensure_ascii=False), workflow_features.FEATURE_VERSION, now, now),
-    )
-    db.conn.commit()
-    workflow_features.refresh_workflow_similarity_edges(wf_id)
+        now = utc_now_iso()
+        wf = {
+            **data,
+            "id": wf_id,
+            "nodes": processed_nodes,
+            "fingerprint": fingerprint,
+            "createdAt": now,
+            "updatedAt": now,
+        }
+        if based_on_workflow_id:
+            wf["basedOnWorkflowId"] = based_on_workflow_id
+        feature = workflow_features.build_workflow_feature(wf)
+        conn.execute(
+            """
+            INSERT INTO workflows (id, json_data, fingerprint, based_on_workflow_id, feature_json, feature_version, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (wf_id, json.dumps(wf), fingerprint, based_on_workflow_id, json.dumps(feature, ensure_ascii=False), workflow_features.FEATURE_VERSION, now, now),
+        )
+        workflow_features.refresh_workflow_similarity_edges(conn, wf_id)
     return wf

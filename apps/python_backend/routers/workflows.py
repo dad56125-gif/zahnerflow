@@ -1,15 +1,15 @@
 """Workflows routes backed by fingerprint-based definitions."""
-from time_utils import utc_now_iso
 import json
 import threading
-from datetime import datetime
+from functools import cache
 
 from fastapi import APIRouter, HTTPException
 
 from database import db
+from report_service import read_json
+from time_utils import utc_now_iso
 import workflow_features
 from workflow_repository import (
-    resolve_or_create_workflow,
     workflow_from_row as _workflow_from_row,
     workflow_row_by_id as _workflow_row_by_id,
 )
@@ -46,7 +46,7 @@ def _query_workflow_execution_stats(wf_id: str) -> dict:
             "status": latest_exec["status"],
             "startedAt": latest_exec["start_time"],
             "endedAt": latest_exec["end_time"],
-            "durationMs": latest_exec["duration"] or 0,
+            "durationMs": latest_exec["duration"],
         } if latest_exec else None,
     }
 
@@ -114,7 +114,7 @@ def get_workflow_executions(id: str, limit: int = 3, offset: int = 0):
 
     rows = db.conn.execute(
         """
-        SELECT e.id as execution_id, e.status, e.start_time, e.end_time, e.duration, e.error,
+        SELECT e.id as execution_id, e.status, e.start_time, e.end_time, e.duration, e.error, e.path_config,
             (SELECT COUNT(*) FROM execution_warnings w WHERE w.execution_id = e.id) as warning_count,
             (SELECT COUNT(*) FROM execution_artifacts a WHERE a.execution_id = e.id) as artifact_count
         FROM executions e
@@ -129,10 +129,11 @@ def get_workflow_executions(id: str, limit: int = 3, offset: int = 0):
     for r in rows:
         items.append({
             "id": r["execution_id"],
+            "individualName": read_json(r["path_config"], {}).get("individualName") or "",
             "status": r["status"],
             "startedAt": r["start_time"],
             "endedAt": r["end_time"],
-            "durationMs": r["duration"] or 0,
+            "durationMs": r["duration"],
             "error": r["error"],
             "warningCount": r["warning_count"],
             "artifactCount": r["artifact_count"],
@@ -189,7 +190,7 @@ def get_workflow_definition(id: str):
             "status": latest_exec["status"],
             "startedAt": latest_exec["start_time"],
             "endedAt": latest_exec["end_time"],
-            "durationMs": latest_exec["duration"] or 0,
+            "durationMs": latest_exec["duration"],
         } if latest_exec else None,
         "createdAt": wf.get("createdAt", ""),
         "updatedAt": wf.get("updatedAt", ""),
@@ -202,30 +203,41 @@ def get_workflow_map(limit: int = 200, min_score: float = 0.5, edge_limit_per_no
         return _build_workflow_map(limit, min_score, edge_limit_per_node)
 
 
+@cache
+def _restore_missing_workflow_edges() -> None:
+    """旧库首次打开地图时补建索引。互不相似的工作流允许一直没有边。"""
+    if db.conn.execute("SELECT 1 FROM workflow_similarity_edges LIMIT 1").fetchone():
+        return
+    for row in db.conn.execute("SELECT id FROM workflows").fetchall():
+        with db.write_transaction() as conn:
+            workflow_features.refresh_workflow_similarity_edges(conn, row["id"])
+
+
 def _build_workflow_map(limit: int = 200, min_score: float = 0.5, edge_limit_per_node: int = 8):
     """返回实验地图数据：workflow 节点和相似关系边。"""
     rows = db.conn.execute(
         """
-        SELECT id, json_data, fingerprint, based_on_workflow_id, feature_json
+        SELECT id, json_data, fingerprint, based_on_workflow_id, feature_json, feature_version
         FROM workflows
         ORDER BY updated_at DESC, created_at DESC
         LIMIT ?
         """,
         (max(1, min(limit, 500)),),
     ).fetchall()
-    if rows:
-        missing_edges = db.conn.execute("SELECT COUNT(*) AS total FROM workflow_similarity_edges").fetchone()["total"] == 0
-        for row in rows:
-            workflow_features.ensure_workflow_feature(row["id"], _workflow_from_row(row))
-        db.conn.commit()
-        if missing_edges and len(rows) > 1:
-            workflow_features.backfill_workflow_features_and_edges()
+    features = {row["id"]: workflow_features.cached_workflow_feature(row) for row in rows}
+    missing_features = [wf_id for wf_id, feature in features.items() if feature is None]
+    if missing_features:
+        with db.write_transaction() as conn:
+            for wf_id in missing_features:
+                features[wf_id] = workflow_features.ensure_workflow_feature(conn, wf_id)
+    if len(rows) > 1:
+        _restore_missing_workflow_edges()
 
     workflow_ids = {row["id"] for row in rows}
     nodes = []
     for row in rows:
         wf = _workflow_from_row(row)
-        feature = workflow_features.ensure_workflow_feature(wf["id"], wf)
+        feature = features[wf["id"]]
         capabilities = feature.get("capabilities") or {}
         stats = _query_workflow_execution_stats(wf["id"])
         nodes.append({
@@ -294,42 +306,34 @@ def get_workflow(id: str):
 
 @router.post("/{id}/name")
 def update_workflow_name(id: str, body: dict):
-    row = _workflow_row_by_id(id)
-    if not row:
-        raise HTTPException(status_code=404, detail="Workflow not found")
+    value = body.get("name")
+    with db.write_transaction() as conn:
+        row = conn.execute("SELECT json_data FROM workflows WHERE id = ?", (id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Workflow not found")
+        if not isinstance(value, str) or not (name := value.strip()):
+            raise HTTPException(status_code=400, detail="Workflow name is required")
 
-    name = str(body.get("name") or "").strip()
-    if not name:
-        raise HTTPException(status_code=400, detail="Workflow name is required")
-
-    wf = _workflow_from_row(row)
-    wf["name"] = name
-    now = utc_now_iso()
-    wf["updatedAt"] = now
-
-    feature = workflow_features.build_workflow_feature(wf)
-    db.conn.execute(
-        """
-        UPDATE workflows
-        SET json_data = ?, feature_json = ?, feature_version = ?, updated_at = ?
-        WHERE id = ?
-        """,
-        (json.dumps(wf), json.dumps(feature, ensure_ascii=False), workflow_features.FEATURE_VERSION, now, id),
-    )
-    db.conn.commit()
-    workflow_features.refresh_workflow_similarity_edges(id)
+        wf = json.loads(row["json_data"])
+        now = utc_now_iso()
+        wf.update(name=name, updatedAt=now)
+        feature = workflow_features.build_workflow_feature(wf)
+        conn.execute(
+            "UPDATE workflows SET json_data = ?, feature_json = ?, feature_version = ?, updated_at = ? WHERE id = ?",
+            (json.dumps(wf), json.dumps(feature, ensure_ascii=False), workflow_features.FEATURE_VERSION, now, id),
+        )
+        workflow_features.refresh_workflow_similarity_edges(conn, id)
     return {"id": id, "name": name, "updatedAt": now}
 
 
 @router.post("/{id}/favorite")
 def toggle_favorite(id: str):
-    row = _workflow_row_by_id(id)
-    if not row:
-        raise HTTPException(status_code=404, detail="Workflow not found")
-    wf = _workflow_from_row(row)
-    wf["isFavorite"] = not wf.get("isFavorite", False)
-    now = utc_now_iso()
-    wf["updatedAt"] = now
-    db.conn.execute("UPDATE workflows SET json_data = ?, updated_at = ? WHERE id = ?", (json.dumps(wf), now, id))
-    db.conn.commit()
+    with db.write_transaction() as conn:
+        row = conn.execute("SELECT json_data FROM workflows WHERE id = ?", (id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Workflow not found")
+        wf = json.loads(row["json_data"])
+        now = utc_now_iso()
+        wf.update(isFavorite=not wf.get("isFavorite", False), updatedAt=now)
+        conn.execute("UPDATE workflows SET json_data = ?, updated_at = ? WHERE id = ?", (json.dumps(wf), now, id))
     return {"id": id, "isFavorite": wf["isFavorite"]}

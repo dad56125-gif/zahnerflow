@@ -67,9 +67,6 @@ export const isSimulatorDeviceEnabled = (device: SimulatorDevice, settings = loa
 export const simulatorProfileFor = (device: SimulatorDevice, settings = loadSimulatorSettings()): string | undefined =>
   isSimulatorDeviceEnabled(device, settings) ? settings.devices[device].profile : undefined;
 
-export const simulatorPortFor = (device: 'furnace' | 'mfc', selectedPort: string, settings = loadSimulatorSettings()): string =>
-  isSimulatorDeviceEnabled(device, settings) ? 'COM_SIMULATOR' : selectedPort;
-
 export const simulatorHostForZahner = (host: string | undefined, settings = loadSimulatorSettings()): string =>
   isSimulatorDeviceEnabled('zahner', settings) ? 'simulator' : (host || 'localhost');
 
