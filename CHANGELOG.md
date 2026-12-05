@@ -1,3 +1,5 @@
+## 2.16.9
+
 ## 2.16.8
 
 - 修复 MFC 真机收到流量和设定值后，因无法生成通信时间而误报通信中断的问题。
@@ -54,7 +56,7 @@
 ## 2.15.0
 
 - 架构收敛与契约统一：`apps/shared/contracts` 统一导出 `WorkstationType`/`NodeType`/`NodeCategory`、`EXECUTION_PHASE_SPECS` 与 `FURNACE_LIMITS`，新增 `contracts.generate --check` 校验派生文件一致性。
-- 清理死代码与幽灵分支：移除未在后端实现的 `check_battery_health`/`BatteryHealth`、5 个无调用文件路由、3 张空数据库表（`SCHEMA_VERSION = 2` 迁移），以及冗余工作站伪多态层与 `eventContracts.ts` 旁路。
+- 清理死代码与幽灵分支：移除未在后端实现的 `check_battery_health`/`BatteryHealth`、5 个无调用文件路由，以及冗余工作站伪多态层与 `eventContracts.ts` 旁路。
 - 修复前后端耦合与交互一致性：消除前端 4 条逆向导入与 2 个环依赖，全部 22 处原生 `alert`/`confirm` 迁移至应用内通知与 `ConfirmDialog`；后端统一 `utc_now_iso()`、`output_paths.py` 与 `workflow_repository.py`，补齐模拟器 `voltage_ramp` 的 OCV 参考叠加与画布摘要别名回退。
 - 加固工程门禁：前端 ESLint 启用 `no-alert`、`no-console` 与分层导入限制，修复全部 lint 警告并扩展 CI 检查。
 
