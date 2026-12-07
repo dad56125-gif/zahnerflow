@@ -1,3 +1,7 @@
+## 2.16.10
+
+- [MFC 真机扫描与应答兼容修复（PR #1）](https://github.com/dad56125-gif/zahnerflow/pull/1)
+
 ## 2.16.9
 
 - [设备控制与数据保存修复及验证记录（PR #1）](https://github.com/dad56125-gif/zahnerflow/pull/1)

@@ -12,6 +12,10 @@ from typing import Any
 from devices.mfc.common import ErrorCategory, MfcCommLogManager, MfcError, validate_mfc_setpoint
 
 
+_FIRST_REPLY_TIMEOUT = 0.2
+_BUS_QUIET_SECONDS = 0.05
+
+
 @dataclass
 class ConnectRequest:
     port: str
@@ -40,12 +44,14 @@ class MfcSession:
         self.comm_log = comm_log
         self.connection_id = connection_id
         self.lock = threading.Lock()
+        self.reply_timeout = ConnectRequest.timeout
 
     def connect(self, port: str, baudrate: int, timeout: float) -> None:
         import serial
 
         try:
             self.ser = serial.Serial(port=port, baudrate=baudrate, timeout=timeout)
+            self.reply_timeout = max(_FIRST_REPLY_TIMEOUT, timeout)
             self.comm_log.add_log("CONNECT", f"Connected to {port}", self.connection_id)
         except Exception as e:
             raise MfcError(f"Connect failed: {e}", ErrorCategory.DEVICE) from e
@@ -59,19 +65,35 @@ class MfcSession:
     def _checksum(self, data: bytes) -> int:
         return sum(data) & 0xFF
 
-    def _exchange(self, cmd: bytes, value_size: int) -> bytes:
-        # CS100: ACK + host address/STX/read/length + class/instance/attribute
-        # + payload + pad/checksum. A local RS485 echo may precede the ACK.
-        response_size = value_size + 10
+    def _wait_for_bus_quiet(self) -> None:
+        # 设备响应中的地址固定为主机地址。下一路同一寄存器的请求不能接收上一路的残帧。
+        deadline = time.monotonic() + self.reply_timeout
+        quiet_until = time.monotonic() + _BUS_QUIET_SECONDS
+        while time.monotonic() < deadline:
+            count = self.ser.in_waiting
+            if count:
+                data = self.ser.read(count)
+                self.comm_log.add_log("RX-DISCARD", data.hex().upper(), self.connection_id)
+                quiet_until = time.monotonic() + _BUS_QUIET_SECONDS
+            elif time.monotonic() >= quiet_until:
+                return
+            time.sleep(0.002)
+        raise MfcError("串口线路未恢复空闲", ErrorCategory.TIMEOUT)
+
+    def _exchange(self, cmd: bytes, value_size: int | None, *, allow_ack_only: bool = False) -> bytes:
+        operation = "写入" if allow_ack_only else "读取"
+        label = f"MFC {cmd[0]} {operation} {cmd[4:7].hex(' ').upper()}"
         with self.lock:
             if not self.ser or not self.ser.is_open:
                 raise MfcError("Device not connected", ErrorCategory.DEVICE)
             response = bytearray()
             try:
+                self._wait_for_bus_quiet()
                 self.ser.reset_input_buffer()
                 self.ser.write(cmd)
                 self.comm_log.add_log("TX", cmd.hex().upper(), self.connection_id)
-                deadline = time.monotonic() + 0.2
+                deadline = time.monotonic() + _FIRST_REPLY_TIMEOUT
+                acknowledged = False
                 while time.monotonic() < deadline:
                     count = self.ser.in_waiting
                     if not count:
@@ -83,17 +105,30 @@ class MfcSession:
                     if not response or cmd.startswith(response):
                         continue
                     if response[0] == 0x15:
-                        raise MfcError("设备拒绝命令（NAK）", ErrorCategory.PROTOCOL, retryable=False)
+                        raise MfcError(f"{label}：设备拒绝命令（NAK）", ErrorCategory.PROTOCOL, retryable=False)
                     if response[0] != 0x06:
-                        raise MfcError("缺少有效的 CS100 应答", ErrorCategory.PROTOCOL)
+                        raise MfcError(f"{label}：缺少有效的 CS100 应答", ErrorCategory.PROTOCOL)
+                    if not acknowledged:
+                        acknowledged = True
+                        deadline = time.monotonic() + self.reply_timeout
+                    if len(response) < 5:
+                        continue
+                    payload_size = response[4] - 3
+                    size_ok = payload_size == value_size if value_size is not None else 1 <= payload_size <= 32
+                    if response[1:4] != b"\x00\x02\x80" or not size_ok:
+                        raise MfcError(f"{label}：CS100 返回帧头或数据长度不符", ErrorCategory.PROTOCOL)
+                    response_size = response[4] + 7
                     if len(response) < response_size:
                         continue
-                    header = bytes([0, 2, 0x80, value_size + 3]) + cmd[4:7]
-                    if (len(response) != response_size or response[1:8] != header
+                    if (len(response) != response_size or response[5:8] != cmd[4:7]
                             or response[-2] != 0 or response[-1] != self._checksum(response[1:-1])):
-                        raise MfcError("CS100 返回帧与请求不符或校验失败", ErrorCategory.PROTOCOL)
+                        raise MfcError(f"{label}：CS100 返回帧与请求不符或校验失败", ErrorCategory.PROTOCOL)
                     return bytes(response[8:-2])
-                raise MfcError("等待完整 CS100 应答超时", ErrorCategory.TIMEOUT)
+                if allow_ack_only and response == b"\x06":
+                    # ACK 确认传输。调用方必须另读数字设定值才能确认动作。
+                    return b""
+                detail = f"收到 {len(response)} 字节，等待完整应答超时" if response else "未收到应答"
+                raise MfcError(f"{label}：{detail}", ErrorCategory.TIMEOUT)
             except MfcError:
                 raise
             except Exception as error:
@@ -102,7 +137,7 @@ class MfcSession:
                 if response:
                     self.comm_log.add_log("RX", response.hex().upper(), self.connection_id)
 
-    def _read(self, address: int, group: int, attribute: int, size: int = 2) -> bytes:
+    def _read(self, address: int, group: int, attribute: int, size: int | None = 2) -> bytes:
         cmd = bytes([address, 2, 0x80, 3, group, 1, attribute, 0])
         return self._exchange(cmd + bytes([self._checksum(cmd)]), size)
 
@@ -140,7 +175,7 @@ class MfcSession:
         cmd = bytes([address, 0x02, 0x81, 0x05, 0x69, 0x01, 0xA4]) + data + bytes([0x00])
         cmd += bytes([self._checksum(cmd)])
         try:
-            self._exchange(cmd, 2)
+            self._exchange(cmd, 2, allow_ack_only=True)
         except MfcError as error:
             if not error.retryable:
                 raise
@@ -170,7 +205,7 @@ class MfcSession:
                 raise
         gas = "Unknown"
         try:
-            raw_name = self._read(address, 0x66, 0x01, 32)
+            raw_name = self._read(address, 0x66, 0x01, None)
             gas = raw_name.split(b"\x00", 1)[0].decode("ascii", errors="replace").strip() or gas
         except MfcError as error:
             if error.category == ErrorCategory.DEVICE:

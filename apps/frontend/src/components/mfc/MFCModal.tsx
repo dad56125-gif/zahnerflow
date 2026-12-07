@@ -63,12 +63,15 @@ export const MFCModal: React.FC<MFCModalProps> = ({
     const totalSetFlow = mfcState.devices.reduce((sum, item) => sum + (Number(item.setFlow) || 0), 0);
     const totalCapacity = mfcState.devices.reduce((sum, item) => sum + (Number(item.maxFlowSccm) || 0), 0);
     const allRangesKnown = mfcState.devices.every((item) => item.maxFlowSccm != null);
+    const allReadingsKnown = mfcState.devices.every((item) => (
+      item.status !== 'error' && item.flowSccm != null && item.setFlow != null
+    ));
     const activeDevices = mfcState.devices.filter((item) => item.digitalSetpointPercent > 0).length;
     const capacityPercent = totalCapacity > 0 ? (totalFlow / totalCapacity) * 100 : 0;
     const setpointPercent = totalCapacity > 0 ? (totalSetFlow / totalCapacity) * 100 : 0;
-    return { totalFlow, totalSetFlow, totalCapacity, activeDevices, capacityPercent, setpointPercent, allRangesKnown };
+    return { totalFlow, totalSetFlow, totalCapacity, activeDevices, capacityPercent, setpointPercent, allRangesKnown, allReadingsKnown };
   }, [mfcState.devices]);
-  const formatFlow = (value: number) => flowSummary.allRangesKnown ? value.toFixed(1) : '—';
+  const formatFlow = (value: number) => flowSummary.allReadingsKnown ? value.toFixed(1) : '—';
   const isConnected = mfcState.connection_status === 'connected';
   const isCommunicationError = mfcState.connection_status === 'error'
     && (mfcState.runtime_state?.connectionStatus === 'communication_error'
@@ -251,7 +254,8 @@ export const MFCModal: React.FC<MFCModalProps> = ({
                                 onSetFlow={mfcControls.setFlowRate}
                                 loading={mfcState.isLoading}
                                 disabled={mfcState.isScanning || isCommunicationError}
-                                stale={isCommunicationError}
+                                stale={isCommunicationError || device.status === 'error'}
+                                staleMessage={isCommunicationError ? undefined : '当前通道读数不可用'}
                               />
                             ))}
                           </div>
@@ -267,7 +271,8 @@ export const MFCModal: React.FC<MFCModalProps> = ({
                                 onSetFlow={mfcControls.setFlowRate}
                                 loading={mfcState.isLoading}
                                 disabled={mfcState.isScanning || isCommunicationError}
-                                stale={isCommunicationError}
+                                stale={isCommunicationError || device.status === 'error'}
+                                staleMessage={isCommunicationError ? undefined : '当前通道读数不可用'}
                               />
                             ))}
                           </div>
@@ -294,7 +299,7 @@ export const MFCModal: React.FC<MFCModalProps> = ({
                       </div>
                       <div className="device-dashboard__pill-meter device-dashboard__pill-meter--mv">
                         <span className="device-dashboard__tile-label"><SpacedCjkText text="量程" /></span>
-                        <span className="device-dashboard__pill-value">{formatFlow(flowSummary.totalCapacity)} sccm</span>
+                        <span className="device-dashboard__pill-value">{flowSummary.allRangesKnown ? flowSummary.totalCapacity.toFixed(1) : '—'} sccm</span>
                       </div>
                     </div>
                     <div className="device-dashboard__segment-card">
@@ -303,9 +308,9 @@ export const MFCModal: React.FC<MFCModalProps> = ({
                     </div>
                     <div className="device-dashboard__runtime-card">
                       <span className="device-dashboard__tile-label"><SpacedCjkText text="设定占用" /></span>
-                      <span className="device-dashboard__runtime-value">{flowSummary.allRangesKnown ? Math.round(flowSummary.setpointPercent) : '—'} %</span>
+                      <span className="device-dashboard__runtime-value">{flowSummary.allReadingsKnown ? Math.round(flowSummary.setpointPercent) : '—'} %</span>
                       <div className="device-dashboard__runtime-track">
-                        <progress value={flowSummary.allRangesKnown ? clampPercent(flowSummary.setpointPercent) : undefined} max={100} />
+                        <progress value={flowSummary.allReadingsKnown ? clampPercent(flowSummary.setpointPercent) : undefined} max={100} />
                       </div>
                     </div>
                     <div className="device-dashboard__runtime-card">

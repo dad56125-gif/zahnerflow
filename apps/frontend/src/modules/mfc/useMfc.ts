@@ -51,7 +51,8 @@ const toMfcDevice = (
 ): MfcDevice => {
   const maxFlowSccm = statusData.maxFlowSccm === undefined ? existing?.maxFlowSccm ?? null : statusData.maxFlowSccm;
   const activeSetpointPercent = statusData.activeSetpointPercent ?? existing?.activeSetpointPercent ?? 0;
-  const setFlow = maxFlowSccm ? statusData.setpointSccm ?? existing?.setFlow ?? null : null;
+  const setFlow = statusData.setpointSccm === undefined ? existing?.setFlow ?? null : statusData.setpointSccm;
+  const flowSccm = statusData.flowSccm === undefined ? existing?.flowSccm ?? null : statusData.flowSccm;
   return {
     address: statusData.address,
     gasType: statusData.gasType ?? existing?.gasType ?? 'Unknown',
@@ -60,8 +61,8 @@ const toMfcDevice = (
     port: statusData.port ?? existing?.port,
     timeout: existing?.timeout,
     pollingInterval: existing?.pollingInterval,
-    flowSccm: maxFlowSccm ? statusData.flowSccm ?? existing?.flowSccm ?? null : null,
-    setFlow,
+    flowSccm: maxFlowSccm ? flowSccm : null,
+    setFlow: maxFlowSccm ? setFlow : null,
     flowPercent: statusData.flowPercent ?? (maxFlowSccm ? ((statusData.flowSccm ?? 0) / maxFlowSccm) * 100 : 0),
     digitalSetpointPercent: statusData.digitalSetpointPercent ?? existing?.digitalSetpointPercent ?? activeSetpointPercent,
     activeSetpointPercent,
