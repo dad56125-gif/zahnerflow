@@ -233,12 +233,10 @@
     &.is-active { color: var(--color-primary); }
   }
 
-  .device-dashboard__metric, .device-dashboard__pv-card,
-  .device-dashboard__mini-card, .device-dashboard__pill-stack,
+  .device-dashboard__pv-card, .device-dashboard__pill-stack,
   .device-dashboard__pill-meter, .device-dashboard__segment-card,
   .device-dashboard__total-card, .device-dashboard__runtime-card,
-  .device-dashboard__status-badge, .device-dashboard__chart-tile,
-  .device-dashboard__curve-tile, .device-dashboard__status-item,
+  .device-dashboard__status-badge,
   .mfc__card, .mfc__card.is-active-device {
     background: var(--surface-sidebar);
     border-color: transparent;

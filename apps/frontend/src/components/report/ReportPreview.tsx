@@ -1,5 +1,4 @@
-import { ReportMeasurementChart } from './ReportMeasurementChart';
-import { groupReportCharts } from './reportCharts';
+import { ReportFigures } from './ReportFigures';
 import { forwardRef } from 'react';
 import type { ReportData } from './types';
 import { formatDateTime, formatDuration } from './reportDataBuilder';
@@ -67,23 +66,7 @@ export const ReportPreview = forwardRef<HTMLDivElement, { reportData: ReportData
           </div>
         </section>
 
-        {reportData.charts.length > 0 && (
-          <section className="report__section report__section--charts">
-            <h2 className="report__section-title">测量曲线</h2>
-            {groupReportCharts(reportData.charts).map((group) => (
-              <div className="report__chart-group" key={group.title}>
-                <h3>{group.title}</h3>
-                {group.charts.map((chart) => (
-              <figure className="report__chart-card" key={chart.key}>
-                <figcaption>{chart.title}</figcaption>
-                {chart.option && <ReportMeasurementChart chart={chart} />}
-                {chart.error ? <p>{chart.error}</p> : <p>{chart.pointCount} 个数据点</p>}
-              </figure>
-                ))}
-              </div>
-            ))}
-          </section>
-        )}
+        <ReportFigures key={reportData.executionId} report={reportData} />
 
         {reportData.warningDetails.length > 0 && (
           <section className="report__section">

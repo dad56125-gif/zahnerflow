@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { useUser } from '../../state/userContextState';
+import { useUser, type User } from '../../state/userContextState';
 import { UserSettingsModal } from './UserSettingsModal';
 import { useDropdownPosition } from '../shared/useDropdownPosition';
 import { Dropdown } from '../shared/Dropdown';
@@ -80,7 +80,7 @@ export const UserSelector: React.FC<UserSelectorProps> = ({
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
-  const [userToDelete, setUserToDelete] = useState<string>('');
+  const [userToDelete, setUserToDelete] = useState<User | null>(null);
   const [newUserName, setNewUserName] = useState('');
   const [error, setError] = useState('');
   const containerRef = useRef<HTMLDivElement>(null);
@@ -108,8 +108,8 @@ export const UserSelector: React.FC<UserSelectorProps> = ({
     }
   };
 
-  const handleDeleteUser = (username: string) => {
-    setUserToDelete(username);
+  const handleDeleteUser = (profile: User) => {
+    setUserToDelete(profile);
     setShowDeleteDialog(true);
   };
 
@@ -120,7 +120,7 @@ export const UserSelector: React.FC<UserSelectorProps> = ({
       const success = await deleteUser(userToDelete);
       if (success) {
         setShowDeleteDialog(false);
-        setUserToDelete('');
+        setUserToDelete(null);
       } else {
         useAppStore.getState().addNotification({ type: 'error', title: '删除用户失败', message: '删除用户失败' });
       }
@@ -131,7 +131,7 @@ export const UserSelector: React.FC<UserSelectorProps> = ({
 
   const cancelDeleteUser = () => {
     setShowDeleteDialog(false);
-    setUserToDelete('');
+    setUserToDelete(null);
   };
 
   return (
@@ -292,7 +292,7 @@ export const UserSelector: React.FC<UserSelectorProps> = ({
                     className="btn btn--xs btn--ghost btn--icon btn--rounded user-selector__delete-btn"
                     onClick={(e) => {
                       e.stopPropagation(); // 防止触发用户选择
-                      handleDeleteUser(user.user);
+                      handleDeleteUser(user);
                     }}
                     title="删除用户"
                   >
@@ -373,7 +373,7 @@ export const UserSelector: React.FC<UserSelectorProps> = ({
               <div className="delete-confirm__icon"><UiIconSvg name="warning" /></div>
               <h3><SpacedCjkText text="确认删除用户" /></h3>
               <p className="delete-confirm__text">
-                <SpacedCjkText text="确定要删除用户" /> <strong>"{userToDelete}"</strong> <SpacedCjkText text="吗" />？
+                <SpacedCjkText text="确定要删除用户" /> <strong>"{userToDelete?.user}"</strong> <SpacedCjkText text="吗" />？
               </p>
               <p className="delete-confirm__subtext">
                 <SpacedCjkText text="此操作无法撤销，用户相关数据将被永久删除。" />

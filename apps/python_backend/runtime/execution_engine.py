@@ -35,7 +35,6 @@ class ExecutionEngine:
         self.execution_id: Optional[str] = None
         self.workflow_id: Optional[str] = None
         self.nodes: list[dict] = []
-        self.current_step_index = 0
         self._control: ExecutionControl | None = None
         self._task: Optional[asyncio.Task] = None
         self._plan: ExecutionPlan | None = None
@@ -63,7 +62,6 @@ class ExecutionEngine:
         self.execution_id = None
         self.workflow_id = None
         self.nodes = []
-        self.current_step_index = 0
         self._control = None
         self._resources = None
         self._task = None
@@ -85,7 +83,6 @@ class ExecutionEngine:
         self._workflow_name = payload.get("workflowName", "")
         self._workstation_type = payload.get("workstationType")
         self._path_config = payload.get("pathConfig") or {}
-        self.current_step_index = 0
         self._control = ExecutionControl(self.execution_id)
         self._resources = ExecutionResources()
         self.status = "running"
@@ -191,7 +188,6 @@ class ExecutionEngine:
                 eta_params = params_for_eta(node_type, params)
                 if step.get("scheduledAt"):
                     eta_params["scheduledAt"] = step["scheduledAt"]
-                self.current_step_index = step["originalIndex"]
 
                 for loop_event in step.get("loopEvents", []):
                     await self.runtime.on_loop_iteration_started(

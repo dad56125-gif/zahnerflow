@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import sqlite3
+from contextlib import closing, contextmanager
 from pathlib import Path
 
 from database_schema import migrate
@@ -18,32 +19,36 @@ DB_PATH = DATA_DIR / "app.db"
 class Database:
     def __init__(self, path: Path = DB_PATH) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
-        self.conn = sqlite3.connect(path, check_same_thread=False)
-        self.conn.row_factory = sqlite3.Row
+        self.path = path
+        self.conn = self._connect()
         self.conn.execute("PRAGMA journal_mode=WAL")
-        self.conn.execute("PRAGMA foreign_keys=ON")
         try:
             self.schema_version = migrate(self.conn)
         except Exception:
             self.conn.close()
             raise
 
-    def get_next_counter(self, key: str) -> int:
-        self.conn.execute(
-            "INSERT OR IGNORE INTO counters (key, value) VALUES (?, 0)",
-            (key,),
-        )
-        self.conn.execute(
-            "UPDATE counters SET value = value + 1 WHERE key = ?",
-            (key,),
-        )
-        row = self.conn.execute(
-            "SELECT value FROM counters WHERE key = ?",
-            (key,),
-        ).fetchone()
-        self.conn.commit()
-        return int(row["value"])
+    def _connect(self) -> sqlite3.Connection:
+        conn = sqlite3.connect(self.path, check_same_thread=False)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys=ON")
+        return conn
 
+    @contextmanager
+    def write_transaction(self):
+        with closing(self._connect()) as conn, conn:
+            conn.execute("BEGIN IMMEDIATE")
+            yield conn
+
+
+def get_next_counter(conn: sqlite3.Connection, key: str) -> int:
+    conn.execute(
+        "INSERT INTO counters (key, value) VALUES (?, 1) "
+        "ON CONFLICT(key) DO UPDATE SET value = value + 1",
+        (key,),
+    )
+    row = conn.execute("SELECT value FROM counters WHERE key = ?", (key,)).fetchone()
+    return int(row["value"])
 
 
 db = Database()

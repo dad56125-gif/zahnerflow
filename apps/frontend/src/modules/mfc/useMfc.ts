@@ -21,19 +21,17 @@ import {
 
 type RuntimeMfcDeviceStatus = {
   address: number;
-  flowSccm?: number;
+  flowSccm?: number | null;
   flowPercent?: number;
-  setpointSccm?: number;
+  setpointSccm?: number | null;
   digitalSetpointPercent?: number;
   activeSetpointPercent?: number;
   gasType?: string;
-  maxFlowSccm?: number;
+  maxFlowSccm?: number | null;
   name?: string;
   port?: string | null;
   connectionStatus?: 'connected' | 'disconnected' | 'warning' | 'error';
 };
-
-type MfcScanParams = MfcScanRequest & { address?: number };
 
 const getDefaultHistoryParams = (): HistoryQueryParams => {
   const now = new Date();
@@ -51,9 +49,10 @@ const toMfcDevice = (
   existing?: MfcDevice,
   forcedStatus?: MfcDevice['status'],
 ): MfcDevice => {
-  const maxFlowSccm = statusData.maxFlowSccm ?? existing?.maxFlowSccm ?? 0;
+  const maxFlowSccm = statusData.maxFlowSccm === undefined ? existing?.maxFlowSccm ?? null : statusData.maxFlowSccm;
   const activeSetpointPercent = statusData.activeSetpointPercent ?? existing?.activeSetpointPercent ?? 0;
-  const setFlow = statusData.setpointSccm ?? existing?.setFlow ?? (maxFlowSccm * activeSetpointPercent / 100);
+  const setFlow = statusData.setpointSccm === undefined ? existing?.setFlow ?? null : statusData.setpointSccm;
+  const flowSccm = statusData.flowSccm === undefined ? existing?.flowSccm ?? null : statusData.flowSccm;
   return {
     address: statusData.address,
     gasType: statusData.gasType ?? existing?.gasType ?? 'Unknown',
@@ -62,8 +61,8 @@ const toMfcDevice = (
     port: statusData.port ?? existing?.port,
     timeout: existing?.timeout,
     pollingInterval: existing?.pollingInterval,
-    flowSccm: statusData.flowSccm ?? existing?.flowSccm ?? 0,
-    setFlow,
+    flowSccm: maxFlowSccm ? flowSccm : null,
+    setFlow: maxFlowSccm ? setFlow : null,
     flowPercent: statusData.flowPercent ?? (maxFlowSccm ? ((statusData.flowSccm ?? 0) / maxFlowSccm) * 100 : 0),
     digitalSetpointPercent: statusData.digitalSetpointPercent ?? existing?.digitalSetpointPercent ?? activeSetpointPercent,
     activeSetpointPercent,
@@ -401,14 +400,13 @@ export function useMfc(): [MfcState, MfcControls] {
 
   const runDeviceScan = useCallback(
     async (
-      params: MfcScanRequest = {},
+      scanParams: MfcScanRequest = {},
       lifecycleToken: number = connectionAttemptIdRef.current,
     ): Promise<{ devices: MfcDeviceInfo[]; cancelled: boolean } | null> => {
       if (state.isScanning) return null;
 
       const scanRunId = scanRunIdRef.current + 1;
       scanRunIdRef.current = scanRunId;
-      const scanParams = params as MfcScanParams;
       const requestedAddress = scanParams.address;
       const rawStart = requestedAddress ?? scanParams.startAddress ?? 32;
       const rawEnd = requestedAddress ?? scanParams.endAddress ?? 80;

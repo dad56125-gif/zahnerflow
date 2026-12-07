@@ -28,9 +28,9 @@ export type {
 /** MFC 设备运行时状态（扩展 MfcDeviceInfo，添加前端运行时字段） */
 export interface MfcDevice extends MfcDeviceInfo {
   /** 实际流量 (sccm) */
-  flowSccm: number;
+  flowSccm: number | null;
   /** 设定流量 (sccm) */
-  setFlow: number;
+  setFlow: number | null;
   /** 实际流量百分比 (0-100) */
   flowPercent: number;
   /** 数字通道设定百分比 (0-100) */

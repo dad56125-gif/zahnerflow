@@ -55,9 +55,21 @@ export interface ReportExecutionMetadata {
   error: string | null;
 }
 
+export interface FurnaceReportSample {
+  timestamp: string | null;
+  pv: number;
+}
+
+export interface MfcReportSample {
+  timestamp: string | null;
+  address: number;
+  flowSccm: number;
+  gasType: string | null;
+}
+
 export interface ReportEnvironment {
-  furnaceSamples: any[];
-  mfcSamples: any[];
+  furnaceSamples: FurnaceReportSample[];
+  mfcSamples: MfcReportSample[];
 }
 
 export interface ReportCurveSeries {

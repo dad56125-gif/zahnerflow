@@ -26,7 +26,7 @@ export interface FurnaceStatus {
 export interface ProgramSegment {
   /** 段号 (1-27) */
   id: number;
-  /** 目标温度 (℃) */
+  /** 目标温度 (℃)，精度 0.1℃ */
   temperature: number;
   /** 保持时间 (分钟), -121=停止符 */
   time: number;

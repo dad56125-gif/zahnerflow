@@ -189,7 +189,7 @@ export class TutorialRuntime implements TutorialTransport {
       this.users.push(user);
       return { success: true, message: "创建成功", user };
     }
-    if (/^\/api\/users\/[^/]+\/settings$/.test(endpoint)) {
+    if (/^\/api\/users%2F[^/]+\/settings$/.test(endpoint)) {
       if (method === "PUT")
         this.settings = structuredClone(body) as UserSettings;
       return { success: true, settings: structuredClone(this.settings) };

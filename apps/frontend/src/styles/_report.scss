@@ -781,3 +781,33 @@
   aspect-ratio: 3 / 2;
   margin-top: var(--size-sm);
 }
+
+.report-history__run-row {
+  display: flex;
+  align-items: center;
+
+  .report-history__run-item { flex: 1; min-width: 0; }
+  .report-history__run-line > strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 45%;
+  }
+}
+
+.report-history__compare-check {
+  display: grid;
+  place-items: center;
+  padding: var(--size-2xs);
+  cursor: pointer;
+  input { accent-color: var(--color-primary); cursor: pointer; }
+}
+
+.report-compare__header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--size-sm);
+  h2 { margin-right: auto; }
+}
+
+.report-compare__records { color: var(--text-secondary); }

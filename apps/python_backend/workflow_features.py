@@ -6,9 +6,9 @@ import json
 import math
 import re
 from collections import Counter
+from sqlite3 import Connection
 from typing import Any
 
-from database import db
 from time_utils import utc_now_iso
 from workflow_identity import normalize_nodes_for_identity
 
@@ -75,8 +75,8 @@ def build_workflow_feature(workflow: dict) -> dict:
     }
 
 
-def refresh_workflow_similarity_edges(workflow_id: str, top_n: int = DEFAULT_TOP_N) -> None:
-    source_row = db.conn.execute(
+def refresh_workflow_similarity_edges(conn: Connection, workflow_id: str, top_n: int = DEFAULT_TOP_N) -> None:
+    source_row = conn.execute(
         "SELECT id, json_data, fingerprint, based_on_workflow_id, feature_json FROM workflows WHERE id = ?",
         (workflow_id,),
     ).fetchone()
@@ -84,9 +84,9 @@ def refresh_workflow_similarity_edges(workflow_id: str, top_n: int = DEFAULT_TOP
         return
 
     source_workflow = _workflow_from_row(source_row)
-    source_feature = ensure_workflow_feature(workflow_id, source_workflow)
+    source_feature = ensure_workflow_feature(conn, workflow_id, source_workflow)
     candidates = []
-    for row in db.conn.execute(
+    for row in conn.execute(
         """
         SELECT id, json_data, fingerprint, based_on_workflow_id, feature_json
         FROM workflows
@@ -95,7 +95,7 @@ def refresh_workflow_similarity_edges(workflow_id: str, top_n: int = DEFAULT_TOP
         (workflow_id,),
     ).fetchall():
         target_workflow = _workflow_from_row(row)
-        target_feature = ensure_workflow_feature(row["id"], target_workflow)
+        target_feature = ensure_workflow_feature(conn, row["id"], target_workflow)
         score, reasons = score_workflow_similarity(source_workflow, source_feature, target_workflow, target_feature)
         if score >= MIN_EDGE_SCORE:
             candidates.append((row["id"], score, reasons))
@@ -103,25 +103,18 @@ def refresh_workflow_similarity_edges(workflow_id: str, top_n: int = DEFAULT_TOP
     candidates.sort(key=lambda item: item[1], reverse=True)
     keep = candidates[:top_n]
 
-    db.conn.execute(
+    conn.execute(
         "DELETE FROM workflow_similarity_edges WHERE source_workflow_id = ? OR target_workflow_id = ?",
         (workflow_id, workflow_id),
     )
     now = _now_iso()
     for target_id, score, reasons in keep:
-        _insert_edge(workflow_id, target_id, score, reasons, now)
-        _insert_edge(target_id, workflow_id, score, reasons, now)
-    _trim_all_edges(top_n)
-    db.conn.commit()
+        _insert_edge(conn, workflow_id, target_id, score, reasons, now)
+        _insert_edge(conn, target_id, workflow_id, score, reasons, now)
+    _trim_all_edges(conn, top_n)
 
 
-def ensure_workflow_feature(workflow_id: str, workflow: dict | None = None) -> dict:
-    row = db.conn.execute(
-        "SELECT json_data, feature_json, feature_version FROM workflows WHERE id = ?",
-        (workflow_id,),
-    ).fetchone()
-    if not row:
-        return {}
+def cached_workflow_feature(row) -> dict | None:
     if row["feature_json"] and int(row["feature_version"] or 0) == FEATURE_VERSION:
         try:
             feature = json.loads(row["feature_json"])
@@ -129,23 +122,26 @@ def ensure_workflow_feature(workflow_id: str, workflow: dict | None = None) -> d
                 return feature
         except Exception:
             pass
+    return None
+
+
+def ensure_workflow_feature(conn: Connection, workflow_id: str, workflow: dict | None = None) -> dict:
+    row = conn.execute(
+        "SELECT json_data, feature_json, feature_version FROM workflows WHERE id = ?",
+        (workflow_id,),
+    ).fetchone()
+    if not row:
+        return {}
+    if (feature := cached_workflow_feature(row)) is not None:
+        return feature
 
     workflow = workflow or json.loads(row["json_data"])
     feature = build_workflow_feature(workflow)
-    db.conn.execute(
+    conn.execute(
         "UPDATE workflows SET feature_json = ?, feature_version = ? WHERE id = ?",
         (json.dumps(feature, ensure_ascii=False), FEATURE_VERSION, workflow_id),
     )
     return feature
-
-
-def backfill_workflow_features_and_edges(top_n: int = DEFAULT_TOP_N) -> None:
-    rows = db.conn.execute("SELECT id, json_data FROM workflows").fetchall()
-    for row in rows:
-        ensure_workflow_feature(row["id"], json.loads(row["json_data"]))
-    db.conn.commit()
-    for row in rows:
-        refresh_workflow_similarity_edges(row["id"], top_n=top_n)
 
 
 def score_workflow_similarity(source_workflow: dict, source_feature: dict, target_workflow: dict, target_feature: dict) -> tuple[float, list[dict]]:
@@ -336,8 +332,8 @@ def _tokenize_text(text: str) -> list[str]:
     return sorted({token.lower() for token in re.findall(r"[\w\u4e00-\u9fff]+", text) if len(token) > 1})
 
 
-def _insert_edge(source_id: str, target_id: str, score: float, reasons: list[dict], now: str) -> None:
-    db.conn.execute(
+def _insert_edge(conn: Connection, source_id: str, target_id: str, score: float, reasons: list[dict], now: str) -> None:
+    conn.execute(
         """
         INSERT OR REPLACE INTO workflow_similarity_edges
             (source_workflow_id, target_workflow_id, score, reason_json, updated_at)
@@ -347,10 +343,10 @@ def _insert_edge(source_id: str, target_id: str, score: float, reasons: list[dic
     )
 
 
-def _trim_all_edges(top_n: int) -> None:
-    source_ids = [row["source_workflow_id"] for row in db.conn.execute("SELECT DISTINCT source_workflow_id FROM workflow_similarity_edges").fetchall()]
+def _trim_all_edges(conn: Connection, top_n: int) -> None:
+    source_ids = [row["source_workflow_id"] for row in conn.execute("SELECT DISTINCT source_workflow_id FROM workflow_similarity_edges").fetchall()]
     for source_id in source_ids:
-        stale = db.conn.execute(
+        stale = conn.execute(
             """
             SELECT target_workflow_id FROM workflow_similarity_edges
             WHERE source_workflow_id = ?
@@ -360,7 +356,7 @@ def _trim_all_edges(top_n: int) -> None:
             (source_id, top_n),
         ).fetchall()
         for row in stale:
-            db.conn.execute(
+            conn.execute(
                 "DELETE FROM workflow_similarity_edges WHERE source_workflow_id = ? AND target_workflow_id = ?",
                 (source_id, row["target_workflow_id"]),
             )

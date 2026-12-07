@@ -17,12 +17,13 @@ from device_data_service import (
     record_runtime_event,
     save_runtime_state,
 )
+from devices.mfc.common import ErrorCategory, MfcError
 from runtime.device_manager import DeviceManager
 from runtime.execution_engine import ExecutionEngine
 from runtime.execution_recorder import fail_orphaned_executions, finish_execution, finish_step, start_step
 from runtime.execution_planner import ExecutionPlan, ExecutionPlanner
 from runtime.node_validation import WorkflowValidationError, gas_device_address, step_validation_issue
-from runtime.execution_semantics import is_active_execution_status, is_terminal_execution_status
+from runtime.execution_semantics import is_terminal_execution_status
 from shared.contracts.events import (
     DEVICE_STATUS_UPDATE,
     WORKFLOW_EXECUTION_FINISHED,
@@ -78,6 +79,7 @@ class AppRuntime:
         self._current_unrolled_index: int | None = None
         self._start_from_unrolled_index: int = 0
         self._mfc_scan_lock = asyncio.Lock()
+        self._mfc_scan_revision = 0
         self._mfc_scan_active = False
         self._mfc_scan_cancel_requested = False
         self._connect_attempt_tokens = {device: 0 for device in DEVICE_CAPABILITIES}
@@ -346,15 +348,17 @@ class AppRuntime:
                 print(f"[Runtime] Furnace poll error: {e}")
                 await self.on_device_communication_error("furnace", e, generation=generation)
 
-        if self.devices.mfc_connected:
+        if self.devices.mfc_connected and not self._mfc_scan_active:
             generation = self.devices.connection_generation("mfc")
+            scan_revision = self._mfc_scan_revision
             try:
                 status = await asyncio.to_thread(self.devices.mfc_status)
-                if generation == self.devices.connection_generation("mfc"):
+                if scan_revision == self._mfc_scan_revision:
                     await self.on_device_status("mfc", status, generation=generation)
             except Exception as e:
                 print(f"[Runtime] MFC poll error: {e}")
-                await self.on_device_communication_error("mfc", e, generation=generation)
+                if scan_revision == self._mfc_scan_revision:
+                    await self.on_device_communication_error("mfc", e, generation=generation)
 
     async def on_device_status(
         self,
@@ -418,19 +422,29 @@ class AppRuntime:
             }
             event_type = "communication_succeeded"
             updates, event_type = self._sync_furnace_execution_from_device(updates, event_type, status, now)
+            self._record_furnace_sample(status, now)
             await self._commit_runtime_state(device, updates, event_type=event_type)
-
-            furnace_data.add_sample(
-                pv=status.get("pv", 0),
-                sv=status.get("sv", 0),
-                mv=status.get("mv", 0),
-                status_code=status.get("statusCode", 0),
-                segment=status.get("segment", 0),
-                segment_time=status.get("segmentTime", 0),
-                segment_time_set=status.get("segmentTimeSet", 0),
-            )
         elif device == "mfc":
             devices = list(status.get("devices", []))
+            for dev in devices:
+                addr = dev.get("address")
+                if addr is not None and dev.get("flowSccm") is not None and dev.get("connectionStatus", "connected") == "connected":
+                    mfc_data.add_flow_sample(
+                        address=addr, timestamp=now, gas_type=dev.get("gasType"),
+                        execution_id=self.execution.execution_id if self.execution.is_active else None,
+                        flow_sccm=dev["flowSccm"],
+                        flow_percent=dev.get("flowPercent", 0),
+                        digital_setpoint_percent=dev.get("digitalSetpointPercent", 0),
+                        active_setpoint_percent=dev.get("activeSetpointPercent", 0),
+                    )
+            if source == "scan" and devices:
+                # 扫描只采集当前地址。保留进度中的其他通道，不重复保存旧读数。
+                scanned_by_address = {
+                    item["address"]: item for item in self._runtime_states["mfc"]["scannedDevices"]
+                }
+                scanned_by_address.update((item["address"], item) for item in devices)
+                devices = list(scanned_by_address.values())
+                clean_status["devices"] = devices
             await self._commit_runtime_state(
                 device,
                 {
@@ -444,16 +458,6 @@ class AppRuntime:
                 },
                 event_type="communication_succeeded",
             )
-            for dev in devices:
-                addr = dev.get("address")
-                if addr is not None:
-                    mfc_data.add_flow_sample(
-                        address=addr,
-                        flow_sccm=dev.get("flowSccm", 0),
-                        flow_percent=dev.get("flowPercent", 0),
-                        digital_setpoint_percent=dev.get("digitalSetpointPercent", 0),
-                        active_setpoint_percent=dev.get("activeSetpointPercent", 0),
-                    )
         else:
             await self._commit_runtime_state(
                 device,
@@ -1054,6 +1058,8 @@ class AppRuntime:
             device_count = len(state.get("scannedDevices") or []) if device == "mfc" else (1 if connected else 0)
         profile = self.devices.device_profile(device)
         diagnostics = self.devices.device_diagnostics(device)
+        if device == "mfc":
+            diagnostics["lastScanDeviceCount"] = device_count
         connection_info = self.devices.device_connection_info(device)
         connection_status = state["connectionStatus"]
         if direct_status and state["stateVersion"] == 0:
@@ -1169,17 +1175,19 @@ class AppRuntime:
         else:
             event_type = "furnace_command_succeeded"
 
+        self._record_furnace_sample(status, now)
         await self._commit_runtime_state("furnace", updates, event_type=event_type, now=now)
-        furnace_data.add_sample(
-            pv=status.get("pv", 0),
-            sv=status.get("sv", 0),
-            mv=status.get("mv", 0),
-            status_code=status.get("statusCode", 0),
-            segment=status.get("segment", 0),
-            segment_time=status.get("segmentTime", 0),
-            segment_time_set=status.get("segmentTimeSet", 0),
-        )
         return self._device_status_envelope("furnace")
+
+    def _record_furnace_sample(self, status: dict, now: str) -> None:
+        if status.get("pv") is None:
+            return
+        furnace_data.add_sample(
+            pv=status["pv"], sv=status.get("sv", 0), mv=status.get("mv", 0),
+            status_code=status.get("statusCode", 0), segment=status.get("segment", 0),
+            segment_time=status.get("segmentTime", 0), segment_time_set=status.get("segmentTimeSet", 0),
+            timestamp=now, execution_id=self.execution.execution_id if self.execution.is_active else None,
+        )
 
     async def furnace_external_action(self, action: str, execution_id: str | None = None) -> dict:
         """确认由工作流线程直接写入的 Furnace 运行命令。
@@ -1239,36 +1247,55 @@ class AppRuntime:
     async def furnace_write_segments(self, segments: list[dict]) -> dict:
         return await asyncio.to_thread(self.devices.furnace_write_segments, segments)
 
-    async def mfc_scan(self, address: int, reset: bool = False) -> dict:
-        if self._mfc_scan_active:
-            return await self._mfc_scan_once(address, reset=reset)
-
+    async def mfc_scan(self, address: int, reset: bool = False, scan_range: tuple[int, int] | None = None) -> dict:
         # 独立扫描请求与范围扫描共用同一把锁，避免两个请求交错写入同一个
         # DeviceManager session。reset 由扫描 session 的第一请求明确传入；
         # 不能在每个单地址 HTTP 请求中自动清空，否则范围扫描会只剩最后一个地址。
         async with self._mfc_scan_lock:
+            self._mfc_scan_revision += 1
             self._mfc_scan_active = True
             self._mfc_scan_cancel_requested = False
             try:
-                return await self._mfc_scan_once(address, reset=reset)
+                return await self._mfc_scan_once(address, reset=reset, scan_range=scan_range)
             finally:
                 self._mfc_scan_active = False
                 self._mfc_scan_cancel_requested = False
 
-    async def _mfc_scan_once(self, address: int, reset: bool = False) -> dict:
+    async def _mfc_scan_once(self, address: int, reset: bool = False, scan_range: tuple[int, int] | None = None) -> dict:
         generation = self.devices.connection_generation("mfc")
         try:
             if reset and self.devices.mfc_connected:
                 await asyncio.to_thread(self.devices.reset_mfc_scan_devices)
-                await self._publish_mfc_scan_snapshot()
+            if scan_range is not None:
+                self.devices.record_mfc_scan_range(*scan_range)
+            if reset and self.devices.mfc_connected:
+                await self._publish_mfc_scan_reset()
             result = await asyncio.to_thread(self.devices.mfc_scan, address)
-            await self._publish_mfc_scan_snapshot()
+            if result.get("found"):
+                try:
+                    status = await asyncio.to_thread(self.devices.mfc_read_status, address)
+                except MfcError as error:
+                    if error.category not in (ErrorCategory.TIMEOUT, ErrorCategory.PROTOCOL):
+                        raise
+                    # 设备已通过发现探测。初次状态不完整时保留元数据，让扫描继续。
+                    info = result["device"]
+                    status = {
+                        "address": address,
+                        "gasType": info.get("gasType", info.get("gas_type", "Unknown")),
+                        "maxFlowSccm": info.get("maxFlowSccm", info.get("max_flow_sccm")),
+                        "flowSccm": None,
+                        "setpointSccm": None,
+                        "connectionStatus": "error",
+                    }
+                await self.on_device_status(
+                    "mfc", {"connected": True, "devices": [status]}, generation=generation, source="scan"
+                )
             return result
         except Exception as error:
             await self.on_device_communication_error("mfc", error, generation=generation)
             raise
 
-    async def _publish_mfc_scan_snapshot(self) -> None:
+    async def _publish_mfc_scan_reset(self) -> None:
         if not self.devices.mfc_connected:
             return
         generation = self.devices.connection_generation("mfc")
@@ -1287,6 +1314,7 @@ class AppRuntime:
             start_address, end_address = end_address, start_address
 
         async with self._mfc_scan_lock:
+            self._mfc_scan_revision += 1
             self._mfc_scan_active = True
             self._mfc_scan_cancel_requested = False
             discovered: list[dict] = []
@@ -1294,7 +1322,7 @@ class AppRuntime:
             try:
                 if self.devices.mfc_connected:
                     await asyncio.to_thread(self.devices.reset_mfc_scan_devices)
-                    await self._publish_mfc_scan_snapshot()
+                    await self._publish_mfc_scan_reset()
                 self.devices.record_mfc_scan_range(
                     diagnostic_start_address if diagnostic_start_address is not None else start_address,
                     diagnostic_end_address if diagnostic_end_address is not None else end_address,
@@ -1303,7 +1331,7 @@ class AppRuntime:
                     if self._mfc_scan_cancel_requested:
                         break
 
-                    result = await self.mfc_scan(address)
+                    result = await self._mfc_scan_once(address)
                     device_info = result.get("device")
                     if result.get("found") and device_info:
                         discovered.append(
@@ -1361,11 +1389,15 @@ class AppRuntime:
                 scanned = next((item for item in state.get("scannedDevices", []) if item.get("address") == address), None)
                 if scanned is None:
                     message = f"地址 {address} 未在当前连接中扫描，请扫描并重新选择气体设备"
+                elif scanned.get("connectionStatus") == "error":
+                    message = f"地址 {address} 的流量读数不可用，请确认设备通信正常"
                 elif str(scanned.get("gasType", "")) != params["deviceSelection"].partition(":")[2]:
                     message = f"地址 {address} 的气体类型与保存配置不一致，请重新选择设备"
                 else:
                     maximum = scanned.get("maxFlowSccm")
                     if type(maximum) not in (int, float) or not math.isfinite(maximum) or maximum <= 0:
+                        if float(params["targetFlowRate"]) == 0 and int(params.get("stabilizationTime", 10)) == 0:
+                            continue
                         message = f"地址 {address} 没有有效的最大流量，请重新扫描设备"
                     elif float(params["targetFlowRate"]) > maximum:
                         issues.append(step_validation_issue(plan, step, "targetFlowRate", f"目标流量不能超过所选设备的最大流量 {maximum:g} sccm"))
@@ -1494,7 +1526,7 @@ def _seconds_between(start_iso: str | None, end_iso: str) -> float:
 
 
 def _utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    return datetime.now(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
 
 
 def _new_runtime_state(device: str) -> dict:

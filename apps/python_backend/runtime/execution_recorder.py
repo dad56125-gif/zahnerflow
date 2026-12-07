@@ -231,49 +231,21 @@ def finish_execution(exec_id: str, status: str, duration_ms: int, error: str | N
     db.conn.commit()
 
 
-def fail_execution(exec_id: str, error: str) -> None:
-    """将因运行时关闭而无法继续的执行及其活动步骤收口为失败。"""
-    now = utc_now_iso()
-    row = db.conn.execute(
-        "SELECT start_time FROM executions WHERE id = ?",
-        (exec_id,),
-    ).fetchone()
-    duration_ms = 0
-    if row and row["start_time"]:
-        try:
-            started = datetime.fromisoformat(row["start_time"].replace("Z", "+00:00"))
-            ended = datetime.fromisoformat(now.replace("Z", "+00:00"))
-            duration_ms = max(0, int((ended - started).total_seconds() * 1000))
-        except (TypeError, ValueError):
-            duration_ms = 0
-
-    db.conn.execute(
-        """
-        UPDATE executions
-        SET status = 'failed', end_time = ?, duration = ?, error = ?
-        WHERE id = ? AND status IN ('running', 'paused', 'cancelling')
-        """,
-        (now, duration_ms, error, exec_id),
-    )
-    db.conn.execute(
-        """
-        UPDATE execution_steps
-        SET status = 'failed', ended_at = ?, error = ?
-        WHERE execution_id = ? AND status = 'running'
-        """,
-        (now, error, exec_id),
-    )
-    db.conn.commit()
-
-
 def fail_orphaned_executions(error: str) -> int:
-    """启动时收口上一个 Python 进程遗留的活动执行记录。"""
-    rows = db.conn.execute(
-        "SELECT id FROM executions WHERE status IN ('running', 'paused', 'cancelling')"
-    ).fetchall()
-    for row in rows:
-        fail_execution(row["id"], error)
-    return len(rows)
+    """收口上一进程遗留的活动记录；本次启动时刻无法证明上次结束时刻。"""
+    active = "status IN ('running', 'paused', 'cancelling')"
+    with db.conn:
+        db.conn.execute(
+            "UPDATE execution_steps SET status = 'failed', ended_at = NULL, actual_seconds = NULL, error = ? "
+            f"WHERE status = 'running' AND execution_id IN (SELECT id FROM executions WHERE {active})",
+            (error,),
+        )
+        updated = db.conn.execute(
+            "UPDATE executions SET status = 'failed', end_time = NULL, duration = NULL, error = ? "
+            f"WHERE {active}",
+            (error,),
+        )
+    return updated.rowcount
 
 
 def _json_loads(value: str | None):

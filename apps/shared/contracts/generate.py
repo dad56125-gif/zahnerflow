@@ -373,8 +373,8 @@ def generate(output_dir: str | None = None):
     with open(os.path.join(output_dir, "settings.ts"), "w", encoding="utf-8") as handle:
         handle.write("\n\n".join(content) + "\n")
 
-    from contracts.report import (ReportStep, ReportArtifact, ReportWarning, ReportExecutionMetadata, ReportEnvironment, ReportCurveSeries, ReportMeasurementCurve, ExecutionReport)
-    report_models = [ReportStep, ReportArtifact, ReportWarning, ReportExecutionMetadata, ReportEnvironment, ReportCurveSeries, ReportMeasurementCurve, ExecutionReport]
+    from contracts.report import (ReportStep, ReportArtifact, ReportWarning, ReportExecutionMetadata, FurnaceReportSample, MfcReportSample, ReportEnvironment, ReportCurveSeries, ReportMeasurementCurve, ExecutionReport)
+    report_models = [ReportStep, ReportArtifact, ReportWarning, ReportExecutionMetadata, FurnaceReportSample, MfcReportSample, ReportEnvironment, ReportCurveSeries, ReportMeasurementCurve, ExecutionReport]
     content = ["/** 自动生成，来源 apps/shared/contracts/report.py；勿手动修改。 */", "import type { FilePathConfig } from './settings.js';"]
     content.extend(model_to_interface(model) for model in report_models)
     with open(os.path.join(output_dir, "report.ts"), "w", encoding="utf-8") as handle:
@@ -406,7 +406,7 @@ def generate(output_dir: str | None = None):
         f.write("\n".join(index_content))
     print(f"  Generated: contracts/index.ts")
 
-    print(f"\n✅ All types generated to: {output_dir}")
+    print(f"\nAll types generated to: {output_dir}")
 
 
 
@@ -425,9 +425,9 @@ if __name__ == "__main__":
                 if expected != actual:
                     drifted.append(name)
             if drifted:
-                print(f"❌ 契约派生文件已漂移，请重新运行 generate.py: {', '.join(drifted)}")
+                print(f"契约派生文件已漂移，请重新运行 generate.py: {', '.join(drifted)}")
                 sys.exit(1)
-            print("✅ 契约派生文件一致性检查通过")
+            print("契约派生文件一致性检查通过")
     else:
-        print("🔄 Generating TypeScript types from Pydantic models...\n")
+        print("Generating TypeScript types from Pydantic models...\n")
         generate()

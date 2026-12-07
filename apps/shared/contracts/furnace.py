@@ -5,8 +5,8 @@
 前端通过代码生成器自动产生对应的 TypeScript 类型。
 """
 
-from pydantic import Field, field_validator
-from typing import Optional, List
+from pydantic import BeforeValidator, Field, field_validator
+from typing import Annotated, Optional, List
 from ._base import ContractModel
 
 FURNACE_MIN_TEMPERATURE_C = 25
@@ -45,6 +45,17 @@ class FurnaceStatus(ContractModel):
     segment_time_set: float = Field(description="当前段设定时间 (秒)")
 
 
+def _reject_boolean(value):
+    if isinstance(value, bool):
+        raise ValueError("程序段数值不能为布尔值")
+    return value
+
+
+ProgramSegmentId = Annotated[
+    int, Field(ge=1, le=FURNACE_PROGRAM_SEGMENT_COUNT), BeforeValidator(_reject_boolean)
+]
+
+
 class ProgramSegment(ContractModel):
     """
     温度程序段
@@ -52,9 +63,18 @@ class ProgramSegment(ContractModel):
     一个温度程序由多个 ProgramSegment 组成，每段定义一个温度和保持时间。
     时间为 -121 时表示停止符（程序到此结束）。
     """
-    id: int = Field(ge=1, le=27, description="段号 (1-27)")
-    temperature: float = Field(ge=25, le=1100, description="目标温度 (℃)")
+    id: ProgramSegmentId = Field(description="段号 (1-27)")
+    temperature: float = Field(ge=FURNACE_MIN_TEMPERATURE_C, le=FURNACE_MAX_TEMPERATURE_C, description="目标温度 (℃)，精度 0.1℃")
     time: float = Field(description="保持时间 (分钟), -121=停止符")
+
+    _validate_time_type = field_validator("time", mode="before")(_reject_boolean)
+
+    @field_validator("temperature")
+    @classmethod
+    def validate_temperature(cls, value: float) -> float:
+        if round(value, 1) != value:
+            raise ValueError("程序段温度的精度为 0.1℃")
+        return value
 
     @field_validator("time")
     @classmethod

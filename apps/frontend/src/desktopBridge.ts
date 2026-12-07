@@ -1,20 +1,5 @@
-import type { DesktopUpdateBridge } from '@zahnerflow/types';
-
-export interface DirectorySelectionResult {
-    canceled: boolean;
-    path?: string;
-}
-
-export interface ZahnerflowDesktopBridge {
-    updates: DesktopUpdateBridge;
-    selectDirectory: () => Promise<DirectorySelectionResult>;
-    getRuntimeBaseUrl: () => string;
-    windowMinimize: () => void;
-    windowToggleMaximize: () => void;
-    windowClose: () => void;
-    isMaximized: () => boolean;
-    onMaximizedChanged: (callback: (maximized: boolean) => void) => () => void;
-}
+import type { DirectorySelectionResult, ZahnerflowDesktopBridge } from '@zahnerflow/types';
+export type { DirectorySelectionResult, ZahnerflowDesktopBridge } from '@zahnerflow/types';
 
 declare global {
     interface Window {

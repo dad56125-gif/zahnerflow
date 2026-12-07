@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, type Rectangle } from 'electron';
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { appendFileSync, cpSync, existsSync, mkdirSync, statSync } from 'node:fs';
+import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { appendFileSync, cpSync, existsSync, mkdirSync, realpathSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { APP_VERSION } from './generated/appVersion.js';
@@ -51,12 +51,10 @@ function isExecutableFile(path: string): boolean {
   }
 }
 
-function startBackend(): void {
+function startBackend(backendDataDir: string): void {
   if (backendProcess) return;
 
-  const backendDataDir = resolveDataDir();
   const backendEnv = { ...process.env, PORT: runtimePort, ZAHNERFLOW_DATA_DIR: backendDataDir };
-  mkdirSync(backendDataDir, { recursive: true });
   writeHarnessLog(`startBackend isDev=${isDev} resourcesPath=${process.resourcesPath} dataDir=${backendDataDir}`);
 
   if (isDev) {
@@ -127,14 +125,22 @@ function resolveDataDir(): string {
     }
   }
   mkdirSync(dataDir, { recursive: true });
-  return dataDir;
+  return realpathSync.native(dataDir);
 }
 
 function stopBackend(): void {
   if (!backendProcess) return;
   const processToStop = backendProcess;
   backendProcess = null;
-  processToStop.kill();
+  if (isDev && process.platform === 'win32' && processToStop.pid) {
+    // uv and the Windows venv launcher can each own another Python process.
+    const result = spawnSync('taskkill.exe', ['/PID', String(processToStop.pid), '/T', '/F'], {
+      windowsHide: true, encoding: 'utf8',
+    });
+    if (result.status !== 0) writeHarnessLog(`backend stop failed: ${result.error?.message || result.stderr}`);
+  } else {
+    processToStop.kill();
+  }
 }
 
 async function waitForBackendHealth(expectedDataDir: string, timeoutMs: number): Promise<boolean> {
@@ -144,7 +150,7 @@ async function waitForBackendHealth(expectedDataDir: string, timeoutMs: number):
       const response = await fetch(`${runtimeBaseUrl}/health`);
       if (response.ok) {
         const payload = await response.json() as { status?: string; data_dir?: string };
-        if (payload.status === 'healthy' && resolve(payload.data_dir || '') === resolve(expectedDataDir)) return true;
+        if (payload.status === 'healthy' && payload.data_dir === expectedDataDir) return true;
       }
     } catch {
       // Keep polling until the development server is ready.
@@ -294,12 +300,6 @@ app.on('window-all-closed', () => {
   }
 });
 
-app.on('activate', () => {
-  if (BrowserWindow.getAllWindows().length === 0) {
-    void createWindow();
-  }
-});
-
 void app.whenReady().then(async () => {
   updateManager = new UpdateManager({
     currentVersion: APP_VERSION,
@@ -311,8 +311,8 @@ void app.whenReady().then(async () => {
   });
   registerUpdateIpc(updateManager, () => mainWindow);
   writeHarnessLog('app ready');
-  startBackend();
   const backendDataDir = resolveDataDir();
+  startBackend(backendDataDir);
   if (!(await waitForBackendHealth(backendDataDir, 30_000))) {
     writeHarnessLog(`backend health check failed expectedDataDir=${backendDataDir}`);
     dialog.showErrorBox('ZAHNERFLOW backend unavailable', '后端未能在预期数据目录启动，应用不会继续加载。');
@@ -321,4 +321,9 @@ void app.whenReady().then(async () => {
   }
   await createWindow();
   writeHarnessLog('window created');
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) {
+      void createWindow();
+    }
+  });
 });

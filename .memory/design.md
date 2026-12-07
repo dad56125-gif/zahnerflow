@@ -50,9 +50,9 @@
 
 ## [桌面-Electron壳]
 
-当前规则：Electron 主进程创建无系统边框 `BrowserWindow`，在开发模式加载 Vite 地址，在打包模式加载前端静态文件。主进程负责启动后端进程、停止后端进程、选择目录、返回运行时基础地址和转发窗口控制状态。桌面端持久化目录固定为 `app.getPath('appData')/ZahnerFlow/data`，由 Electron 唯一决定并通过 `ZAHNERFLOW_DATA_DIR` 绝对路径传给 Python；应用首次启动时先等待 `/health` 确认后端报告的实际目录一致，再创建窗口。仅当目标数据目录不存在时，现有迁移逻辑会从含 app.db 的旧 backend-data 目录复制数据并保留来源。退出时主进程调用子进程 kill；这不保证强制终止时 Python 生命周期清理或设备停止已完成。窗口启用 contextIsolation、禁用 nodeIntegration，但 sandbox 为 false。
+当前规则：Electron 主进程创建无系统边框 `BrowserWindow`，在开发模式加载 Vite 地址，在打包模式加载前端静态文件。主进程负责启动后端进程、停止后端进程、选择目录、返回运行时基础地址和转发窗口控制状态。桌面端持久化目录固定为 `app.getPath('appData')/ZahnerFlow/data`，Electron 创建目录后将其真实绝对路径通过 `ZAHNERFLOW_DATA_DIR` 传给 Python。应用首次启动时先等待 `/health` 确认后端报告的实际目录一致，再创建首窗；首窗加载后才注册应用激活时的窗口重建。仅当目标数据目录不存在时，现有迁移逻辑会从含 app.db 的旧 backend-data 目录复制数据并保留来源。Windows 开发模式退出时主进程终止本次 uv 和 Python 子进程树；安装版及其他平台向本次后端子进程发送终止信号；这不保证强制终止时 Python 生命周期清理或设备停止已完成。窗口启用 contextIsolation、禁用 nodeIntegration，但 sandbox 为 false。
 
-归属文件：`apps/desktop/src/main.ts`、`apps/desktop/src/preload.cts`、`apps/frontend/src/desktopBridge.ts`。
+归属文件：`packages/types/src/index.ts` 定义桌面桥类型，`apps/desktop/src/preload.cts` 实现桥，`apps/frontend/src/desktopBridge.ts` 声明前端窗口类型，`apps/desktop/src/main.ts` 处理主进程调用。
 
 允许变化：可以扩展 preload bridge 的桌面能力，但必须通过显式 IPC 暴露，不能让前端获得 Node 运行时能力。
 
@@ -118,7 +118,7 @@ Furnace 业务时间由后端生命周期事件累计：开始/恢复设置 `cur
 
 当前规则：设备驱动作为 Python 对象由运行时直接调用。设备业务能力由对应设备模块实现，运行时通过 `DeviceManager` 协调连接、断开、状态读取和执行动作。所有 Zahner 真机与模拟测量先经过 `normalize_measurement_parameters`，由它统一别名、默认值、数值类型和 EIS 扫描约束；规范字段与别名同时出现时规范字段优先。EIS 产品参数描述唯一一次全频段扫描：`START_TO_MAX` 固定从低频限制扫到高频限制，`START_TO_MIN` 固定从高频限制扫到低频限制。Thales 的 `ScanDirection` 描述“先扫向哪个边界”，设备随后还会扫向另一边界；真机调用边界必须下发相反枚举，使起点到第一边界成为零长度段，避免完整频段往返扫描。输出目录在运行时保持本机逻辑路径，只有调用 Windows Thales EIS API 的边界才转换为 Windows 路径。
 
-归属文件：`apps/python_backend/devices/**/real_device.py`、`apps/python_backend/devices/zahner/logic.py`、`apps/python_backend/devices/zahner/simulator_device.py`、`apps/python_backend/experiment_worker.py`、`apps/python_backend/runtime/device_manager.py`。
+归属文件：`apps/python_backend/devices/**/real_device.py`、`apps/python_backend/devices/zahner/logic.py`、`apps/python_backend/devices/zahner/simulator_device.py`、`apps/python_backend/runtime/output_paths.py`、`apps/python_backend/runtime/node_executors.py`、`apps/python_backend/runtime/device_manager.py`。
 
 允许变化：设备模块可以独立演进硬件细节、协议处理和错误映射。
 
@@ -152,11 +152,13 @@ Furnace 业务时间由后端生命周期事件累计：开始/恢复设置 `cur
 
 ## [设备-炉子程序段]
 
+预设按完整文本名称定位，名称中的斜杠属于名称本身。保存和复制要求非空白文本名称；覆盖必须明确提供程序段。重名操作失败后释放数据库写事务。程序段保存、设备写入和手动跳段校验原始段号，拒绝布尔值和小数段号；时间拒绝布尔值，温度遵守 0.1℃ 精度。
+
 错误归属：前端分别保存监控和程序段操作错误；程序段读取、写入及预设操作失败在程序段页显示，不被监控操作清除。操作返回明确的成功结果，预设调用方仅在成功后继续读取或显示保存成功。历史查询和预设选择以当前请求为准，迟到响应不得覆盖后续选择。前端错误归属不改变后端设备连接事实。
 
 当前规则：AI-518P 真机有 30 个硬件程序段。用户程序、程序编辑器、预设和公开 program API 只能读取、写入或手动跳转到 1-27 段；28-30 段是 `change_temperature` 的内部 scratch 区，用 28 段当前温度、29/30 段目标温度把段程序转换为直接点变温。点变温写入 `0x50`、`0x52`、`0x54` 时必须使用设备的 0.1℃ 原始单位，写入 `0x51` 的程序段时间必须只由 `|当前温度-目标温度| / 设定速率` 计算，不得使用 ETA 或实测等待时间反向改变程序速率。点变温从第 28 段启动；状态读取仍可报告 1-30，以便界面显示当前处于点变温保留段。
 
-校验规则：用户程序段号为 1-27，温度为 25-1100℃，时间为 `-121`、`0` 或 `1-9999` 的整数；后端 domain 校验是公开写入和预设持久化的最终边界。
+校验规则：用户程序段号为 1-27，温度为 25-1100℃，时间为 `-121`、`0` 或 `1-9999` 的整数。前端编辑器保留正在键入的文本，在失焦或按 Enter 时提示单项错误，写入或保存前按设备 0.1℃ 精度校验所有已填写的段。确认设备写入使用校验时的数值。后端 domain 校验继续负责公开写入和预设持久化。
 
 归属文件：`apps/python_backend/devices/furnace/limits.py`、`apps/python_backend/runtime/device_manager.py`、`apps/python_backend/runtime/node_executors.py`、`apps/python_backend/runtime/temperature_control.py`、`apps/python_backend/device_data_service.py`、`apps/python_backend/routers/devices.py`、`apps/shared/contracts/furnace.py`、`apps/frontend/src/modules/furnace/temperatureLimits.ts`、Furnace 程序与状态组件。
 
@@ -166,7 +168,10 @@ Furnace 业务时间由后端生命周期事件累计：开始/恢复设置 `cur
 
 ## [设备-runtime状态契约]
 
-串口失效：MFC 实时轮询必须成功读取流量和设定值才发布有效状态；超时、无效响应及串口失效交给 AppRuntime 发布 `communication_error`，不以零值替代、不更新最近有效通信时间、不新增历史样本。扫描允许地址无应答，但串口设备错误必须传播；未扫描模块时也检查串口句柄是否仍有效。通信失败保留 MFC 最后有效扫描读数并标为错误，前端必须注明读数过期并禁用控制；正常断开或空扫描仍清空扫描结果。Furnace 通信失败沿用执行错误状态，前端缓存读数仅作为最后读数展示，不能据此声称物理炉子已停止；连接面板端口从后端连接事实派生。恢复由用户检查电源和接口、断开旧会话后重新连接；有效读数恢复可清除通信错误，不自动重复设备命令或恢复实验。
+
+范围扫描持有扫描锁直至整段完成或取消。独立单地址扫描使用同一把锁，按请求顺序更新设备列表。扫描诊断显示本轮范围、已发现设备数及最近发现地址；开始新一轮扫描时清除上一轮发现的地址。同一模拟连接的通道状态独立于扫描列表，重新发现后读回原设定。
+
+串口失效：MFC 实时轮询必须成功读取流量和设定值才发布有效状态；超时、无效响应及串口失效交给 AppRuntime 发布 `communication_error`，不以零值替代、不更新最近有效通信时间、不新增历史样本。未扫描模块时也检查串口句柄是否仍有效。通信失败保留 MFC 最后有效扫描读数并标为错误，前端必须注明读数过期并禁用控制；正常断开或空扫描仍清空扫描结果。Furnace 通信失败沿用执行错误状态，前端缓存读数仅作为最后读数展示，不能据此声称物理炉子已停止；连接面板端口从后端连接事实派生。恢复由用户检查电源和接口、断开旧会话后重新连接；有效读数恢复可清除通信错误，不自动重复设备命令或恢复实验。
 
 Furnace 工作流归属：温度节点在写设备命令前校验当前活动工作流身份，确认事件再次校验；合法的新工作流可接管仍在运行或暂停的旧 Furnace 生命周期，并以新身份建立起点和累计时间。同一工作流的重复运行确认保持幂等，恢复保留累计时间；迟到的旧工作流运行/停止事件不得改变当前状态。工作流重置只清除工作流状态，不额外停止物理炉子，后续执行不因留存旧 Furnace 身份而失败。
 
@@ -196,7 +201,7 @@ Furnace 总时间显示只做前端派生：运行中显示 `accumulatedRunSecon
 
 诊断导出：`GET /api/runtime/diagnostics` 由现有运行时读取缓存与 SQLite；指定 `executionId` 只读取该次历史执行，未知身份返回 404。通知和实验记录通过同一 `runtimeClient` 下载本地 JSON，不对外发送。历史步骤失败可以跨重置和重启读取；设备快照明确是导出时状态，通信日志明确是当前进程日志且无法归属单次执行。字段白名单、文本脱敏和条数上限限制导出内容，不收集用户设置、完整路径和原始曲线；不轮询设备、不新增数据库结构。
 
-当前规则：工作流执行是本地单用户状态机，同一时间只允许一个活跃执行。共享契约定义 `idle`、`running`、`paused`、`cancelling`、`completed`、`failed`、`cancelled` 七个 phase；后端 `EXECUTION_PHASES` 按 `is_*`、`can_*` 的自然语言字段编组状态含义和允许命令，前端 `executionPhases` 使用相同编组派生展示。`running`、`paused`、`cancelling` 是活跃态，`completed`、`failed`、`cancelled` 是终态。暂停、恢复和取消命令必须命中当前 execution id 并符合当前 phase。终态保留 execution id、当前步骤、节点计时、循环进度、结果和测量曲线，只有显式重置才回到 `idle` 并清空这些数据；终态未重置前不得创建下一条 execution 记录。命令请求中的 pending/error 与后端业务 phase 分开保存，不得用乐观前端状态伪造后端 phase。执行启动必须接收后端生成的 `ExecutionPlan`，执行引擎只消费计划中的步骤，不在执行过程中重新展开工作流。执行引擎的 Furnace 温度节点可以负责协议写入和等待，但成功写入运行/停止命令后必须通过 `AppRuntime` 确认设备运行快照。执行创建、取消、重置、运行中快照和刷新接管都以后端为准；快照携带 `nodeTimings`、`loopProgress` 和 `results`，用于恢复每个展开节点的生命周期、当前循环和结果；启动失败必须关闭已创建的 SQLite execution 记录，不能遗留 `running`。正常生命周期关闭时请求停止并将当前执行收口为 `failed`，强制终止可能留下活动记录；后端启动时必须将上一进程遗留的 `running`、`paused`、`cancelling` 执行及其活动步骤收口为 `failed`，不提供跨进程续跑。
+当前规则：工作流执行是本地单用户状态机，同一时间只允许一个活跃执行。共享契约定义 `idle`、`running`、`paused`、`cancelling`、`completed`、`failed`、`cancelled` 七个 phase。`apps/shared/contracts/workflow.py` 的 `EXECUTION_PHASE_SPECS` 定义分组与允许命令，后端据此构造 `EXECUTION_PHASES`，前端从生成的同名常量构造 `executionPhases` 并补充展示文字和颜色。`running`、`paused`、`cancelling` 是活跃态，`completed`、`failed`、`cancelled` 是终态。暂停、恢复和取消命令必须命中当前 execution id 并符合当前 phase。终态保留 execution id、当前步骤、节点计时、循环进度、结果和测量曲线，只有显式重置才回到 `idle` 并清空这些数据；终态未重置前不得创建下一条 execution 记录。命令请求中的 pending/error 与后端业务 phase 分开保存，不得用乐观前端状态伪造后端 phase。执行启动必须接收后端生成的 `ExecutionPlan`，执行引擎只消费计划中的步骤，不在执行过程中重新展开工作流。执行引擎的 Furnace 温度节点可以负责协议写入和等待，但成功写入运行/停止命令后必须通过 `AppRuntime` 确认设备运行快照。执行创建、取消、重置、运行中快照和刷新接管都以后端为准；快照携带 `nodeTimings`、`loopProgress` 和 `results`，用于恢复每个展开节点的生命周期、当前循环和结果；启动失败必须关闭已创建的 SQLite execution 记录，不能遗留 `running`。正常生命周期关闭时请求停止并将当前执行收口为 `failed`，强制终止可能留下活动记录；后端启动时必须将上一进程遗留的 `running`、`paused`、`cancelling` 执行及其活动步骤收口为 `failed`，不提供跨进程续跑。中断的执行及活动工步保留起始时间，结束时间与耗时记为空；已完成工步保留实测值。
 
 归属文件：`apps/shared/contracts/workflow.py`、`apps/python_backend/runtime/execution_semantics.py`、`apps/python_backend/runtime/execution_engine.py`、`apps/python_backend/runtime/execution_control.py`、`apps/python_backend/runtime/node_executors.py`、`apps/python_backend/runtime/app_runtime.py`、`apps/python_backend/runtime/execution_planner.py`、`apps/python_backend/routers/executions.py`、`apps/frontend/src/state/executionStateModel.ts`、`apps/frontend/src/state/executionStateBridge.ts`、`apps/frontend/src/App.tsx`。
 
@@ -236,7 +241,7 @@ Furnace 总时间显示只做前端派生：运行中显示 `accumulatedRunSecon
 
 当前规则：`loop_unroller` 负责展开机制，`ExecutionPlanner` 负责把节点解析、展开、自动测量边界、ETA、时间线和起点校验组合成唯一后端计划。循环上下文统一为结构化 `IterationPathEntry[]`，循环展开路径和 `loopiteration_start` 事件中的 `iteration` 均是从 1 开始的业务序号，前端必须直接显示，不得再次加一。执行快照持久携带当前 `loopProgress`，节点计时携带对应 `iterationPath`，因此刷新或错过增量事件后仍能恢复当前循环的节点状态。流数据和 EIS 缓存使用 `executionId -> 原节点索引 -> 结构化 iteration key`，不能用可截断字符串或当前快照猜测数据所属迭代。进度、ETA 和报告明细都以该计划及其后续执行事实为准。ETA 只用于显示，不控制执行。
 
-展开浏览规则：`UnrollViewModal` 通过 `runtimeClient` 读取 `/unroll-preview`，`unrollViewModel` 只把后端原序列适配为 Finder 式分栏树，不重新展开、排序或编号。根列显示当前执行结构；选择循环或高级节点后在右侧追加子列，选择最终步骤后最右侧追加详情与启动操作。循环和高级节点分组必须显示其成员覆盖的真实步骤号范围，不能因收起而造成序号视觉断档。工作流块在后端计划中已被展开，Finder 导航不得再把它收起成块或增加一列；其真实子步骤直接进入所在循环或根层级，`blockPath` 只保留给详情来源。循环组身份由完整迭代路径确定，不把工作流块路径拼入已激活的外层循环，连续 occurrence 继续隔离重复引用。改变左侧选择会替换其后的路径；窄屏保留横向分栏并自动滚到新列或详情，不回退为另一套上下布局。完整计划中的自动 `startup` / `shutdown` 保留为可以检查但不能手动启动的系统边界，并在展示上归入最近的真实步骤结构；普通步骤继续使用真实 `unrolledIndex` 作为选择和启动身份。界面不提供搜索，只保留按真实步骤编号定位并恢复完整分栏路径。外层、标题、主体、关闭按钮和背景使用共享 modal 样式，Finder 只维护内部导航布局。`useUnrollPreview` 丢弃过期响应。启动回调显式返回结果，modal 只有在后端启动成功后关闭；缺少运行信息或启动失败时保留所选起点供再次确认。
+展开浏览规则：`UnrollViewModal` 通过 `runtimeClient` 读取 `/unroll-preview`，`unrollViewModel` 只把后端原序列适配为 Finder 式分栏树，不重新展开、排序或编号。根列显示当前执行结构；选择循环或高级节点后在右侧追加子列，选择最终步骤后最右侧追加详情与启动操作。循环和高级节点分组必须显示其成员覆盖的真实步骤号范围，不能因收起而造成序号视觉断档。工作流块在后端计划中已被展开，Finder 导航不得再把它收起成块或增加一列；其子步骤进入所在循环或根层级。后端在块来源记录 `outerLoopDepth`：进入该块时已激活的循环跨块连续，块内的循环按块实例区分。旧记录缺少该字段时沿用迭代路径分组。改变左侧选择会替换其后的路径；窄屏保留横向分栏并自动滚到新列或详情，不回退为另一套上下布局。后端完整计划保留启动和收尾边界，界面仅展示可选工步；只含边界时说明没有可选起点。普通步骤以真实 `unrolledIndex` 选择和启动，编号保留隐藏边界形成的间隔。外层、标题、主体、关闭按钮和背景使用共享 modal 样式，Finder 只维护内部导航布局。`useUnrollPreview` 丢弃过期响应。启动回调显式返回结果，modal 只有在后端启动成功后关闭；缺少运行信息或启动失败时保留所选起点供再次确认。
 
 时间线规则：计划中的 `timeline.steps` 与 `eta.estimatedTotalSeconds` 来自同一次 `estimate_workflow` 计算。运行时复制计划时间线并在每个实际步骤开始或结束后更新快照；它可以依据执行事实修正剩余显示，但不得为了显示而再次展开工作流或另算一套步骤总数。
 
@@ -252,6 +257,8 @@ Furnace ETA 规则：点变温的程序段时间与节点 ETA 是两个独立事
 
 当前规则：工作流定义是不可变执行配置对象，由规范化后的节点顺序、节点类型和节点参数生成 fingerprint。名称、收藏、备注、创建时间、操作人、项目名、样品名和设备连接注入字段不参与身份判断。工作流块的配置身份只取被引用的 workflowId；当前展开器拒绝嵌套工作流块，不提供递归块能力。
 
+名称和收藏是可独立修改的展示信息。连续切换两次收藏应恢复原状态；修改名称只接受去除首尾空白后仍有内容的文本，并同步名称相似度索引。实验记录页按筛选结果选择工作流。保存名称后的反馈属于提交时的工作流，详情与报告的加载错误仅在对应记录上显示。
+
 归属文件：`apps/python_backend/workflow_identity.py`、`apps/python_backend/routers/workflows.py`、`apps/python_backend/workflow_features.py`。
 
 允许变化：可以扩展 fingerprint 的规范化字段和相似度特征版本，但必须保持身份字段和展示字段分离。
@@ -260,7 +267,7 @@ Furnace ETA 规则：点变温的程序段时间与节点 ETA 是两个独立事
 
 ## [数据-SQLite]
 
-当前规则：SQLite 结构只在 `database_schema.py` 的列定义中维护，新建与旧库补列引用同一定义。`PRAGMA user_version` 保存独立迁移版本，当前为 2（v2 迁移移除了未使用的 `hooks`、`furnace_events`、`furnace_metrics_archive` 空表与索引，并将 `furnace_history_view` 收敛至 `furnace_metrics_recent`）；升级在事务中执行，失败回滚，拒绝未来版本。现有业务表、数据和物理列名保持不变；`/health` 报告 `schema_version`。SQLite 是本地持久化边界，保存工作流定义、执行记录、执行步骤、设备采样、ETA 样本、工作流相似索引，以及 `device_runtime_state` 运行时最后快照和 `device_runtime_events` 后端确认的生命周期事件。桌面端数据库只有一个由 Electron 确定的数据目录；Python 打开数据库后通过 `/health` 报告 `data_dir` 和 `database_path`。运行时恢复只恢复业务记录；进程重启后物理连接、设备对象、扫描 session、Promise 和轮询器一律从空状态开始，重启前仍为活动态的 Furnace 程序标记为错误，不把未知离线时间计入业务时间。
+当前规则：SQLite 结构只在 `database_schema.py` 的列定义中维护，新建与旧库补列引用同一定义。`PRAGMA user_version` 保存独立迁移版本。v5 给旧版产生的空名或纯空白炉温预设补上唯一名称，保留程序段、摘要和时间。v4 清除旧版恢复逻辑写入的重启时间及其推算耗时，仅匹配带原恢复错误的失败记录。v3 增加按执行保存实测环境采样的表，升级时按旧执行的明确起止时间回填仍留存的实测值。升级在事务中执行，失败回滚，拒绝未来版本。既有业务表与物理列名保持不变；`/health` 报告 `schema_version`。SQLite 是本地持久化边界，保存工作流定义、执行记录、执行步骤、设备采样、ETA 样本、工作流相似索引，以及 `device_runtime_state` 运行时最后快照和 `device_runtime_events` 后端确认的生命周期事件。桌面端数据库只有一个由 Electron 确定的数据目录；Python 打开数据库后通过 `/health` 报告 `data_dir` 和 `database_path`。运行时恢复只恢复业务记录；进程重启后物理连接、设备对象、扫描 session、Promise 和轮询器一律从空状态开始，重启前仍为活动态的 Furnace 程序标记为错误，不把未知离线时间计入业务时间。
 
 归属文件：`apps/python_backend/database.py`、`apps/python_backend/database_schema.py`。
 
@@ -284,13 +291,15 @@ Furnace ETA 规则：点变温的程序段时间与节点 ETA 是两个独立事
 
 当前规则：Socket.IO 自定义事件名称由 `apps/shared/contracts/events.py` 唯一维护，并生成到 `packages/types/src/contracts/events.ts`。Python 后端和前端运行时代码必须引用这些常量，不得重复硬编码跨端事件字符串。节点状态、重置、循环迭代、IVT 流数据和 EIS 结果 payload 由 `apps/shared/contracts/workflow.py` 定义并生成 TypeScript 类型。节点状态事件使用 `executionId`、`nodeId`、`originalIndex`、`unrolledIndex`、`iterationPath`、`status`、`result` 的描述性字段；循环事件携带 `executionId`，`iteration` 是从 1 开始的序号。增量事件用于实时更新，完整执行快照中的 `nodeTimings`、`loopProgress` 和 `results` 用于水合恢复。
 
-归属文件：`apps/shared/contracts/events.py`、`apps/shared/contracts/__init__.py`、`apps/shared/contracts/generate.py`、`packages/types/src/contracts/events.ts`、后端 `main.py`/runtime/路由，以及直接从 `@zahnerflow/types` 导入的前端 runtime client/hooks/state（已移除 `eventContracts.ts` 旁路）。
+归属文件：`apps/shared/contracts/events.py`、`apps/shared/contracts/__init__.py`、`apps/shared/contracts/generate.py`、`packages/types/src/contracts/events.ts`、后端 `main.py`/runtime/路由，以及直接从 `@zahnerflow/types` 导入的前端 runtime client/hooks/state。
 
 允许变化：可以新增事件常量或 payload 字段并重新生成 TypeScript 文件。
 
 禁止事项：禁止只修改生成的 TypeScript 契约；禁止在运行时新增与契约并行的事件名或局部 payload 结构；禁止把未定义的事件作为跨端协议使用。
 
 ## [接口-用户设置]
+
+用户资源按完整用户名定位。设置分组的读取、合并和写入在同一事务完成；删除用户同时清除其设置。同名重建使用新的档案 ID，桌面修改设置和删除用户时附上所选档案 ID，迟到的旧档案操作应被拒绝。执行和通知按未登记操作者查询时使用默认设置。
 
 样品会话：filePath.individualName 与可空正数 electrodeAreaCm2 只保留于当前前端会话，用户设置读取时忽略旧值、落盘时清空。启动、用户切换和成功重置清空样品与面积；项目或样品变化清空面积。字段校验由共享设置契约及后端执行路径处理，不增加数据库列。
 
@@ -324,7 +333,7 @@ Furnace ETA 规则：点变温的程序段时间与节点 ETA 是两个独立事
 
 Furnace 程序显示：公开程序段使用按段号递增的 DOM 顺序，在响应式网格中按行从左到右显示 C01/t01、C02/t02 等对应段；不同列数不改变段号与寄存器、保存数据的绑定。
 
-当前规则：执行 phase 语义由 `apps/shared/contracts/workflow.py`（`EXECUTION_PHASE_SPECS`）唯一定义并生成至 `@zahnerflow/types`，后端 `execution_semantics.py` 与前端 `executionPhases` 共同消费；`describeExecution` 将其组织为 `is`、`can`、`keeps`、`view`、`identity`、`progress`、`result`、`command` 等可读分组；React 组件只消费这些自然语言字段，不各自解释原始状态字符串。Zustand 执行 store 只保存 `identity`、`nodes`、`progress`、完整 `snapshot` 和独立 `command` 请求状态，不维护可互相矛盾的布尔副本。设备入口是否可用由 runtime device selectors 统一派生。节点是否有 IVT/EIS 图表、属于哪个图表组、显示名称和报告参数摘要由 `NODE_PRESENTATION_SPECS`/`NODE_CONFIGS` 统一定义，RightPanel、Dashboard、DataViewer、MeasurementChart、展开浏览器和报告共同消费；画布节点参数展示复用 `MEASUREMENT_PARAMETER_ALIASES` 回退读取。测量图表面板每次打开时只对真正处于 active 执行中的当前测量节点自动聚焦；用户手动选择类型、节点或批量范围后，本次打开期间保留用户视图，不提供额外的“跟随当前测试”按钮。IVT/EIS 曲线缓存均按 execution、原节点索引和迭代路径隔离，图表实例按 execution 和节点身份重建；节点或执行切换时必须恢复对应缓存或显示空图，不得沿用前一节点的 series。终态继续保留当前 execution id，使各类曲线具有一致生命周期，显式重置时统一清空。参数摘要对有限浮点数统一去除二进制噪声并保留有效数字，不得把小量级科学参数舍入成零。展开预览的行、组与 Finder 导航由 `unrollViewModel` 适配；其中仍有搜索辅助结构，但当前界面不提供文本搜索。定时节点的日期转换和 5 分钟至 24 小时选择边界由 `utils/scheduledStart.ts` 统一处理。通知列表和面板开关只保存在 `appStore`，交互确认与提示统一使用 `ConfirmDialog` 与 `appStore.addNotification`（ESLint 禁止原生 `alert`/`confirm`、`console.log` 及下层反向导入 `components/`）。
+当前规则：执行 phase 语义由 `apps/shared/contracts/workflow.py`（`EXECUTION_PHASE_SPECS`）唯一定义并生成至 `@zahnerflow/types`，后端 `execution_semantics.py` 与前端 `executionPhases` 共同消费；`describeExecution` 将其组织为 `is`、`can`、`keeps`、`view`、`identity`、`progress`、`result`、`command` 等可读分组；React 组件只消费这些自然语言字段，不各自解释原始状态字符串。Zustand 执行 store 只保存 `identity`、`nodes`、`progress`、完整 `snapshot` 和独立 `command` 请求状态，不维护可互相矛盾的布尔副本。设备入口是否可用由 runtime device selectors 统一派生。节点是否有 IVT/EIS 图表、属于哪个图表组、显示名称和报告参数摘要由 `NODE_PRESENTATION_SPECS`/`NODE_CONFIGS` 统一定义，RightPanel、Dashboard、DataViewer、MeasurementChart、展开浏览器和报告共同消费；画布节点参数展示复用 `MEASUREMENT_PARAMETER_ALIASES` 回退读取。测量图表面板每次打开时只对真正处于 active 执行中的当前测量节点自动聚焦；用户手动选择类型、节点或批量范围后，本次打开期间保留用户视图，不提供额外的“跟随当前测试”按钮。IVT/EIS 曲线缓存均按 execution、原节点索引和迭代路径隔离，图表实例按 execution 和节点身份重建；节点或执行切换时必须恢复对应缓存或显示空图，不得沿用前一节点的 series。终态继续保留当前 execution id，使各类曲线具有一致生命周期，显式重置时统一清空。参数摘要对有限浮点数统一去除二进制噪声并保留有效数字，不得把小量级科学参数舍入成零。展开预览的行、组与 Finder 导航由 `unrollViewModel` 适配；当前分栏界面按层级浏览，步骤详情保留参数、循环路径和工作流块信息。定时节点的日期转换和 5 分钟至 24 小时选择边界由 `utils/scheduledStart.ts` 统一处理。通知列表和面板开关只保存在 `appStore`，交互确认与提示统一使用 `ConfirmDialog` 与 `appStore.addNotification`（ESLint 禁止原生 `alert`/`confirm`、`console.log` 及下层反向导入 `components/`）。
 
 归属文件：`apps/frontend/src/state/executionStateModel.ts`、`apps/frontend/src/state/executionStateBridge.ts`、`apps/frontend/src/state/appStore.ts`、`apps/frontend/src/modules/common/runtimeDeviceSelectors.ts`、`apps/frontend/src/types/NodeConfiguration.ts`、`apps/frontend/src/components/measurement-dashboard/MeasurementDashboard.tsx`、`apps/frontend/src/components/measurement-dashboard/MeasurementChart.tsx`、`apps/frontend/src/hooks/useMeasurementStream.ts`、`apps/frontend/src/hooks/useEisData.ts`、`apps/frontend/src/components/unrollViewModel.ts`、`apps/frontend/src/utils/iterationPath.ts`、`apps/frontend/src/utils/scheduledStart.ts` 及其消费组件。
 
@@ -345,6 +354,12 @@ Furnace 程序显示：公开程序段使用按段号递增的 DOM 顺序，在�
 禁止事项：禁止在 modal 内硬编码与桌面窗口状态冲突的顶部偏移；禁止让浮层遮挡或覆盖窗口控制按钮的交互区域。
 
 ## [报告-实验记录]
+
+中断实验没有可信的结束时间或总耗时时，预览和导出均显示“未记录”。缺少结束时间的环境图以最后一个实测点为横轴上限。
+
+跨执行对比从记录列表的执行复选框进入。每条曲线保留样品、来源执行与展开工步，EIS 使用 Nyquist 坐标，极化使用有符号的实测电流和电压。采用各执行归档的有效电极面积，原始单位与面积归一化单位分别成图。导出的 CSV 长表对应选择的曲线和图上数值。
+
+环境对照使用记录了采样时刻的炉温 PV 与 MFC 实际流量。有数据的报告自动展示整次实验，点选测量曲线可定位实际工步；时域曲线可由工步起点和局部秒数对齐，EIS 与极化图定位到工步区间。选择工步时单独读取其时段内的归档点。整次与分段展示对大序列保留分桶首尾及极值，库内保留完整采样。已知历史气体名与设备地址共同标识气路。HTML 与 PDF 沿用当前报告的环境图。
 
 面积显示：有执行面积时，电流和功率除以面积，阻抗乘以面积，单位分别为 A/cm²、W/cm²、Ω·cm²；电压、频率和时间不变。无面积的旧记录保留原单位，转换只作用于展示和导出，不改原始文件。
 
@@ -368,7 +383,7 @@ Furnace 程序显示：公开程序段使用按段号递增的 DOM 顺序，在�
 
 依赖与版本：`pnpm-lock.yaml` 和 `uv.lock` 一同纳入版本管理；pnpm 声明下限为 9。`VERSION` 同步器同时更新 uv 锁中的根项目版本，不修改第三方版本；构建前检查该派生版本。前端开启未使用局部变量与参数检查；这些编译检查不等于依赖使用情况审计。
 
-当前规则：日常开发使用 `pnpm desktop:dev` 打开 Electron；旧 `start-all.bat`、`start-simulator.bat` 已移除，不再维护独立浏览器批处理入口。开发与发布构建入口由根 `package.json` 与桌面包脚本定义。普通开发运行 Vite 前端和 Python 后端；桌面开发运行 Vite 前端和 Electron；根与子包的构建、打包和分发入口均先执行版本检查；`setup` 直接运行 `pnpm install` 和 `uv sync`，不依赖缺失脚本；桌面打包必须先构建当前 Python 后端产物，再交给 `electron-builder`，不能复用未知版本的旧后端二进制。桌面启动顺序为确定数据目录、启动 Python、等待健康检查成功、再加载前端；前端用户初始化先成功读取 `/api/users`，再校验并恢复 `localStorage` 中的上次用户标识，接口错误必须显式呈现。
+当前规则：日常开发使用 `pnpm desktop:dev` 打开 Electron；旧 `start-all.bat`、`start-simulator.bat` 已移除，不再维护独立浏览器批处理入口。开发与发布构建入口由根 `package.json` 与桌面包脚本定义。普通开发运行 Vite 前端和 Python 后端；前端与桌面开发都先构建共享类型包；桌面联合启动由根入口完成一次构建，再并行启动 Vite 和 Electron；根与子包的构建、打包和分发入口均先执行版本检查；`setup` 直接运行 `pnpm install` 和 `uv sync`，不依赖缺失脚本；桌面打包必须先构建当前 Python 后端产物，再交给 `electron-builder`，不能复用未知版本的旧后端二进制。桌面启动顺序为确定数据目录、启动 Python、等待健康检查成功、再加载前端；前端用户初始化先成功读取 `/api/users`，再校验并恢复 `localStorage` 中的上次用户标识，接口错误必须显式呈现。
 
 归属文件：`package.json`、`apps/desktop/package.json`、`apps/python_backend/zahnerflow-backend.spec`。
 
@@ -399,6 +414,10 @@ Furnace 程序显示：公开程序段使用按段号递增的 DOM 顺序，在�
 快照规则：每次交付包含进程 `runtimeId` 与递增的 `snapshotSequence`；连接事件先宣布当前进程。前端只接受该进程的新序号，不再以旧执行 ID 阻止外部新执行。App 按新执行身份恢复画布，包含未 reset 的终态，状态栏显示命令来源。`commandSource` 每次执行分别保存在 `workflow_snapshot`，不创建重复 SQL 列。暂停仍阻止进入下一步骤，不冻结正在进行的测量或等待；取消仍遵守现有节点中断语义。
 
 归属文件：`apps/zahnerflow_cli/`、`apps/python_backend/routers/runtime_api.py`、`apps/shared/contracts/workflow.py`、`apps/frontend/src/state/executionStateBridge.ts`、`doc/guides/cli-agent.md`。
+
+CLI 运行文件已指定的项目或样品被命令行改名时，清除文件内绑定的电极面积。沿用同名信息或只补齐空缺名称时，保留文件提供的面积。
+
+命令行观察以完整收到执行快照的时间为准。`watch --duration` 限制整个观察窗口，包括等候首个响应和读取分块响应。普通观察到期正常退出，等待终态到期返回 `WATCH_TIMEOUT`；观察结束不改变实验状态。
 
 允许变化：增加已实现能力的 CLI 命令或更精确的节点参数模型；必须先同步后端契约和发现输出。
 

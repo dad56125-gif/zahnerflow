@@ -35,7 +35,7 @@
 
 ## 测量输出文件命名复核
 
-状态：自定义文件名残留已清理并验证；四种高级节点的单文件保存（新增 `devices/zahner/advanced_node_sink.py` 及真机/模拟高级分支）与运行时接线、报告读取已实施，隔离单元、普通回归、正常集成、故障注入与报告读取用例通过，未连接真机。复核日期：2026-10-15。来源：`experiment_worker.py`、`runtime/node_executors.py`、`loop_unroller.py`、`devices/zahner/advanced_node_sink.py`、`devices/zahner/logic.py`、`real_device.py`、`simulator_device.py`、`report_measurements.py`、`ism_parser.py`。
+状态：自定义文件名残留已清理并验证；四种高级节点的单文件保存（新增 `devices/zahner/advanced_node_sink.py` 及真机/模拟高级分支）与运行时接线、报告读取已实施，隔离单元、普通回归、正常集成、故障注入与报告读取用例通过，未连接真机。复核日期：2026-10-15。来源：`runtime/output_paths.py`、`runtime/node_executors.py`、`loop_unroller.py`、`devices/zahner/advanced_node_sink.py`、`devices/zahner/logic.py`、`real_device.py`、`simulator_device.py`、`report_measurements.py`、`ism_parser.py`。
 
 ### 输出目录
 
@@ -63,7 +63,7 @@
 | 电压扫描 | `LSV_OCVtoOCV-500mV` | 起止电压及各自 absolute / ocv 参考 |
 | 电流扫描 | `GSV_0mAto10mA` | 起止电流 |
 
-电压、电流自动选取整数 V/mV/uV 或 A/mA/uA/nA，保留符号，按选定单位四舍五入。完整示例：`EIS_OCV_700C_100sccmH2_50sccmN2_261015_102030.ism`。直流测量写 `.csv`；真机 EIS 的 `.ism` 由 Thales 输出，存在时解析为同名 `.csv`；模拟 EIS 的 `.ism` 是文字占位文件，同时写同名 `.csv`，不能作为真机二进制文件使用。
+电压、电流自动选取整数 V/mV/uV 或 A/mA/uA/nA，保留符号，按选定单位四舍五入。完整示例：`EIS_OCV_700C_100sccmH2_50sccmN2_261015_102030.ism`。直流测量写 `.csv`；模拟 EIS 的 `.ism` 是文字占位文件，同时写同名 `.csv`，不能作为真机二进制文件使用。
 
 工作流环境来源是测量前读取的实际状态，由 `runtime/filename_environment.py` 选择环境标签，再交给既有 `build_filename`；整数标签不回写设备状态或原始测量数据。温度工步上下文只属于本次执行的 `ExecutionControl`。具体规则及验证见下文；直接测量的保存路径与格式化逻辑未修改。
 

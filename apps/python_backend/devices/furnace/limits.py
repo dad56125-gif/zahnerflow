@@ -11,6 +11,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
+from pydantic import TypeAdapter
 
 from shared.contracts.furnace import (
     FURNACE_HARDWARE_SEGMENT_COUNT,
@@ -19,11 +20,12 @@ from shared.contracts.furnace import (
     FURNACE_PROGRAM_SEGMENT_COUNT,
     FURNACE_RATE_MAX_C_PER_MIN,
     FURNACE_RATE_MIN_C_PER_MIN,
+    ProgramSegment,
+    ProgramSegmentId,
 )
 
 FURNACE_TRANSIENT_SEGMENT_IDS = (28, 29, 30)
-FURNACE_STOP_TIME = -121
-FURNACE_MAX_SEGMENT_TIME = 9999
+validate_furnace_program_segment_id = TypeAdapter(ProgramSegmentId).validate_python
 
 
 def validate_furnace_temperature(value: float, context: str = "temperature") -> float:
@@ -44,40 +46,8 @@ def validate_furnace_temperature(value: float, context: str = "temperature") -> 
 def validate_furnace_program_segment(segment: dict[str, Any]) -> dict[str, int | float]:
     """Validate and normalize one user-editable segment (1-27)."""
 
-    if not isinstance(segment, dict):
-        raise ValueError("Furnace program segment must be an object")
-    try:
-        segment_id = int(segment.get("id"))
-    except (TypeError, ValueError) as exc:
-        raise ValueError("Furnace segment id must be an integer") from exc
-    if segment_id < 1 or segment_id > FURNACE_PROGRAM_SEGMENT_COUNT:
-        raise ValueError(
-            f"Furnace program segment id must be between 1 and {FURNACE_PROGRAM_SEGMENT_COUNT}; "
-            f"segments {FURNACE_TRANSIENT_SEGMENT_IDS[0]}-{FURNACE_TRANSIENT_SEGMENT_IDS[-1]} are reserved"
-        )
-
-    temperature = validate_furnace_temperature(
-        segment.get("temperature"),
-        "program segment temperature",
-    )
-    try:
-        raw_time = float(segment.get("time"))
-    except (TypeError, ValueError) as exc:
-        raise ValueError("Furnace segment time must be an integer") from exc
-    if not raw_time.is_integer():
-        raise ValueError("Furnace segment time must be an integer")
-    segment_time = int(raw_time)
-    if segment_time not in (FURNACE_STOP_TIME, 0) and not 1 <= segment_time <= FURNACE_MAX_SEGMENT_TIME:
-        raise ValueError(
-            f"Furnace segment time must be {FURNACE_STOP_TIME}, 0, or between 1 and "
-            f"{FURNACE_MAX_SEGMENT_TIME}"
-        )
-
-    return {
-        "id": segment_id,
-        "temperature": temperature,
-        "time": segment_time,
-    }
+    validated = ProgramSegment.model_validate(segment)
+    return {"id": validated.id, "temperature": validated.temperature, "time": int(validated.time)}
 
 
 def validate_furnace_program_segments(segments: list[dict[str, Any]]) -> list[dict[str, int | float]]:

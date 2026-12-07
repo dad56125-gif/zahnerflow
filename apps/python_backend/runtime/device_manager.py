@@ -148,8 +148,9 @@ class DeviceManager:
             self.mfc.comm_log.clear()
 
     def record_mfc_scan_range(self, start_address: int, end_address: int) -> None:
-        self._diagnostics.setdefault("mfc", {})["lastScanRange"] = f"{start_address}-{end_address}"
-        self._record_command("mfc", f"scan {start_address}-{end_address}", lastScanRange=f"{start_address}-{end_address}")
+        scan_range = f"{min(start_address, end_address)}-{max(start_address, end_address)}"
+        if self._diagnostics["mfc"].get("lastScanRange") != scan_range:
+            self._record_command("mfc", f"scan {scan_range}", lastScanRange=scan_range)
 
     def connect_furnace(self, config: dict) -> dict:
         port = config.get("port", "COM1")
@@ -380,8 +381,7 @@ class DeviceManager:
                 session = self.mfc.ensure_session()
                 with session.lock:
                     session.devices.clear()
-            self._diagnostics.setdefault("mfc", {})["lastScanDeviceCount"] = 0
-            self._record_command("mfc", "scan reset")
+            self._record_command("mfc", "scan reset", lastScanRange=None, lastSuccessfulAddress=None)
 
     def mfc_status(self) -> dict:
         with self.mfc_lock:
@@ -521,17 +521,13 @@ class DeviceManager:
             raise RuntimeError("Zahner not connected")
         return self.zahner.measure(measurement_type, parameters, stream_callback)
 
-    def disconnect_all(self) -> None:
-        self.disconnect_zahner()
-        self.disconnect_furnace()
-        self.disconnect_mfc()
-
 
 def _normalize_mfc_status(status: dict, info=None) -> dict:
     address = status.get("device_address", status.get("address"))
     max_flow = getattr(info, "max_flow_sccm", status.get("maxFlowSccm", 0))
     flow_sccm = status.get("flow_sccm", status.get("flowSccm", 0))
     setpoint_sccm = status.get("setpoint_sccm", status.get("setpointSccm", 0))
+    setpoint_percent = status["setpoint_percent"]
     return {
         "address": address,
         "gasType": getattr(info, "gas_type", status.get("gasType", "Unknown")),
@@ -539,8 +535,8 @@ def _normalize_mfc_status(status: dict, info=None) -> dict:
         "flowSccm": flow_sccm,
         "flowPercent": status.get("flow_percent", status.get("flowPercent", 0)),
         "setpointSccm": setpoint_sccm,
-        "digitalSetpointPercent": round((setpoint_sccm / max_flow) * 100, 2) if max_flow else 0,
-        "activeSetpointPercent": round((setpoint_sccm / max_flow) * 100, 2) if max_flow else 0,
+        "digitalSetpointPercent": setpoint_percent,
+        "activeSetpointPercent": setpoint_percent,
         "connectionStatus": status.get("connection_status", "connected"),
         "lastCommunication": status.get("last_communication", utc_now_iso()),
     }

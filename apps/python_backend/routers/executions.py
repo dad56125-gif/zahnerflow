@@ -31,8 +31,8 @@ from runtime.execution_semantics import (
 from runtime.execution_recorder import finish_execution
 from shared.contracts.events import WORKFLOW_NODES_RESET, WORKFLOW_SNAPSHOT
 from workflow_identity import workflow_fingerprint
-from report_service import load_execution_report
-from shared.contracts.report import ExecutionReport
+from report_service import load_execution_report, load_step_environment
+from shared.contracts.report import ExecutionReport, ReportEnvironment
 from shared.contracts.workflow import ExecutionStartRequest, ExecutionPreviewRequest
 from runtime.node_validation import WorkflowValidationError
 from run_metadata import validate_run_metadata
@@ -365,11 +365,19 @@ async def get_execution(id: str):
 
 
 @router.get("/{id}/report", response_model=ExecutionReport)
-def get_execution_report(id: str):
-    report = load_execution_report(id)
+def get_execution_report(id: str, include_environment: bool = True):
+    report = load_execution_report(id, include_environment=include_environment)
     if report is None:
         raise HTTPException(status_code=404, detail="Execution not found")
     return report
+
+
+@router.get("/{id}/steps/{unrolled_index}/environment", response_model=ReportEnvironment)
+def get_step_environment(id: str, unrolled_index: int):
+    samples = load_step_environment(id, unrolled_index)
+    if samples is None:
+        raise HTTPException(status_code=404, detail="Execution step not found")
+    return samples
 
 
 @router.put("/{id}/pause")
