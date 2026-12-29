@@ -54,6 +54,7 @@
 - 前端契约相关修改后，优先验证 shared contracts、`packages/types` 和前端构建。
 - 后端测试从 `apps/python_backend` 上下文运行，必要时使用 `PYTHONPATH=.`。
 - 与运行状态相关的问题，优先检查真实端口、真实快照、真实接口载荷。
+- 连上 WireGuard 后，用 `ssh zf-lab` 登录实验室电脑，访问远端 ZahnerFlow 时用 `ssh -N -L 127.0.0.1:13001:127.0.0.1:3001 zf-lab` 建立隧道，并给本机 CLI 加上 `--url http://127.0.0.1:13001`。
 
 ## 6. 文档同步规则
 
