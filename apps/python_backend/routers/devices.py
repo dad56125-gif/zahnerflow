@@ -12,13 +12,22 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from device_data_service import furnace_data, mfc_data
 from devices.furnace.limits import validate_furnace_program_segment_id, validate_furnace_program_segments
 from runtime.app_runtime import runtime
+from runtime.serial_ports import serial_adapters, serial_port_options
+from shared.contracts.common import SerialPortOption
 from shared.contracts.mfc import MfcScanRequest, MfcSetpointRequest
 
 router = APIRouter(tags=["devices"])
 
 
-def _real_serial_ports(list_ports_func) -> list[str]:
-    return [port for port in list_ports_func() if port != "COM_SIMULATOR"]
+@router.get("/api/devices/serial-ports")
+def get_serial_ports() -> list[SerialPortOption]:
+    return serial_port_options(runtime.devices.serial_port_owners())
+
+
+@router.get("/api/devices/furnace/ports")
+@router.get("/api/devices/mfc/ports")
+def get_serial_port_names() -> list[str]:
+    return list(serial_adapters())
 
 
 @router.get("/api/devices/furnace/samples")
@@ -104,13 +113,6 @@ async def _furnace_route(path: str, method: str, body_json: dict, query_params: 
         return {"segments": await runtime.furnace_read_segments()}
     if path == "program/segments" and method == "POST":
         return await runtime.furnace_write_segments(body_json.get("segments", []))
-    if path == "ports" and method == "GET":
-        try:
-            from devices.furnace.real_device import list_ports
-
-            return _real_serial_ports(list_ports)
-        except Exception:
-            return []
     if path.startswith("program/segments/") and method == "GET":
         seg_id = int(path.split("/")[-1])
         segments = await runtime.furnace_read_segments()
@@ -215,13 +217,6 @@ async def _mfc_route(path: str, method: str, body_json: dict, query_params: dict
         )
     if path == "scan" and method == "DELETE":
         return await runtime.cancel_mfc_scan()
-    if path == "ports" and method == "GET":
-        try:
-            from devices.mfc.real_device import list_ports
-
-            return _real_serial_ports(list_ports)
-        except Exception:
-            return []
     if path == "devices" and method == "GET":
         return (await runtime.device_status("mfc")).get("devices", [])
     raise HTTPException(status_code=404, detail=f"Unknown MFC path: {path}")

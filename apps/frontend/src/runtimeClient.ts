@@ -4,7 +4,7 @@ import { getWsUrl } from './config/env.config';
 import { getDesktopRuntimeBaseUrl } from './desktopBridge';
 import { DEVICE_STATUS_UPDATE, RUNTIME_CONNECTED, WORKFLOW_SNAPSHOT } from '@zahnerflow/types';
 import type {
-  RuntimeDeviceStatusEnvelope,
+  RuntimeDeviceStatusEnvelope, SerialPortOption, FurnaceConnectRequest, MfcConnectRequest,
   UserListResponse, UserSettingsResponse, CreateUserResponse, ExecutionReport, ReportEnvironment,
   ExecutionSnapshot,
   WorkflowNode,
@@ -267,14 +267,14 @@ export const runtimeClient = {
   },
 
   devices: {
+    serialPorts: () => get<SerialPortOption[]>('/api/devices/serial-ports'),
     furnace: {
-      connect: <T>(config: RequestBody) => post<T>('/api/devices/furnace/connect', config),
+      connect: <T>(config: FurnaceConnectRequest & { simulatorProfile?: string }) => post<T>('/api/devices/furnace/connect', config),
       disconnectDevice: <T = { device: string; connected: boolean }>() => post<T>('/api/devices/furnace/disconnect'),
       status: <T>() => get<T>('/api/devices/furnace/status'),
       runtimeStatus: () => get<RuntimeDeviceStatusEnvelope>('/api/devices/furnace/runtime/status'),
       commandLogs: <T = { logs: unknown[] }>() => get<T>('/api/devices/furnace/command-logs'),
       clearCommandLogs: <T = { logs: unknown[] }>() => post<T>('/api/devices/furnace/command-logs/clear'),
-      ports: <T = string[]>() => get<T>('/api/devices/furnace/ports'),
       run: <T>() => post<T>('/api/devices/furnace/run'),
       pause: <T>() => post<T>('/api/devices/furnace/pause'),
       stop: <T>() => post<T>('/api/devices/furnace/stop'),
@@ -299,13 +299,12 @@ export const runtimeClient = {
     },
 
     mfc: {
-      connect: <T>(config: RequestBody) => post<T>('/api/devices/mfc/connect', config),
+      connect: <T>(config: MfcConnectRequest & { simulatorProfile?: string }) => post<T>('/api/devices/mfc/connect', config),
       disconnectDevice: <T = { device: string; connected: boolean }>() => post<T>('/api/devices/mfc/disconnect'),
       status: <T>(address?: number) => get<T>('/api/devices/mfc/status', address === undefined ? undefined : { address }),
       runtimeStatus: () => get<RuntimeDeviceStatusEnvelope>('/api/devices/mfc/runtime/status'),
       commandLogs: <T = { logs: unknown[] }>() => get<T>('/api/devices/mfc/command-logs'),
       clearCommandLogs: <T = { logs: unknown[] }>() => post<T>('/api/devices/mfc/command-logs/clear'),
-      ports: <T = string[]>() => get<T>('/api/devices/mfc/ports'),
       scan: <T>(body: RequestBody = {}) => post<T>('/api/devices/mfc/scan', body),
       stopScan: <T = { active: boolean; message: string }>() => del<T>('/api/devices/mfc/scan'),
       devices: <T>() => get<T>('/api/devices/mfc/devices'),

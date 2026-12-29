@@ -4,6 +4,17 @@
  * 来源: apps/shared/contracts/mfc.py
  */
 
+export interface MfcConnectRequest {
+  /** 串口号 */
+  port: string;
+  /** 预选端口的 USB 标识，打开前复核 */
+  adapterId?: string | null;
+  /** 通信波特率 */
+  baudrate?: number;
+  /** 超时时间 (秒) */
+  timeout?: number;
+}
+
 export interface MfcDeviceInfo {
   /** Modbus 设备地址 */
   address: number;

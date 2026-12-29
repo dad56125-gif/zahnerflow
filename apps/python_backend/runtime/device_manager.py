@@ -128,6 +128,13 @@ class DeviceManager:
                 return device
         return None
 
+    def serial_port_owners(self) -> dict[str, str]:
+        return {
+            info["port"]: device
+            for device, info in self._connection_info.items()
+            if info.get("port") and self.device_mode(device) == "real"
+        }
+
     def _ensure_port_available(self, device: str, port: str) -> None:
         owner = self._port_owner(port, device)
         if owner:
@@ -153,7 +160,7 @@ class DeviceManager:
             self._record_command("mfc", f"scan {scan_range}", lastScanRange=scan_range)
 
     def connect_furnace(self, config: dict) -> dict:
-        port = config.get("port", "COM1")
+        port = config["port"]
         with self.furnace_lock:
             if self.furnace_connected:
                 wants_simulator = port == "COM_SIMULATOR"
@@ -303,7 +310,7 @@ class DeviceManager:
             return {"success": True, "count": len(normalized_segments)}
 
     def connect_mfc(self, config: dict) -> dict:
-        port = config.get("port", "COM1")
+        port = config["port"]
         with self.mfc_lock:
             if self.mfc_connected:
                 wants_simulator = port == "COM_SIMULATOR"

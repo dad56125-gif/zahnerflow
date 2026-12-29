@@ -12,6 +12,14 @@ from ._base import ContractModel
 DeviceConnectionStatus = str  # 'connected' | 'disconnected' | 'connecting' | 'error'
 
 
+class SerialPortOption(ContractModel):
+    """本机串口及转接线的上次验证结果，不代表当前仪器已连接。"""
+    port: str = Field(description="系统当前分配的串口名")
+    adapter_id: Optional[str] = Field(description="同次枚举中唯一的 USB 转接线标识，缺失或重复时为空")
+    remembered_device: Optional[Literal["furnace", "mfc"]] = Field(description="上次通过协议回读确认的设备类型")
+    in_use_by: Optional[Literal["furnace", "mfc"]] = Field(description="当前占用此串口的运行时设备")
+
+
 class DeviceError(ContractModel):
     """
     设备错误信息

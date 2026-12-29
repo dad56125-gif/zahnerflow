@@ -90,7 +90,6 @@ export interface MfcState {
   connection_status: DeviceConnectionStatus;
   runtime_state: RuntimeDeviceState | null;
   selected_port: string;
-  available_ports: string[];
   historyData: Map<number, MfcSample[]>;
   historyParams: HistoryQueryParams;
   isLoading: boolean;
@@ -110,10 +109,8 @@ export interface MfcControls {
   scanDevices: (params?: MfcScanRequest) => Promise<void>;
   stopScan: () => Promise<void>;
   refreshDevices: () => Promise<void>;
-  selectPort: (port: string) => void;
-  connect: (port?: string, baudrate?: number, timeout?: number, simulatorProfile?: string) => Promise<void>;
+  connect: (port: string, baudrate?: number, timeout?: number, simulatorProfile?: string, adapterId?: string | null) => Promise<void>;
   disconnect: () => Promise<void>;
-  get_available_ports: () => Promise<string[]>;
   setFlowRate: (address: number, sccm: number) => Promise<void>;
   setAllFlowRates: (settings: { address: number; sccm: number }[]) => Promise<void>;
   loadHistoryData: (address: number, params?: HistoryQueryParams) => Promise<void>;
@@ -139,7 +136,6 @@ const createInitialState = (): MfcState => ({
   connection_status: 'disconnected',
   runtime_state: null,
   selected_port: '',
-  available_ports: [],
   historyData: new Map(),
   historyParams: getDefaultHistoryParams(),
   isLoading: false,
@@ -265,22 +261,6 @@ export function useMfc(): [MfcState, MfcControls] {
     [updateState, addLog]
   );
 
-  // ==================== 端口与设备发现 ====================
-
-  const get_available_ports = useCallback(async (): Promise<string[]> => {
-    const lifecycleToken = connectionAttemptIdRef.current;
-    try {
-      const ports = await runtimeClient.devices.mfc.ports();
-      if (lifecycleToken !== connectionAttemptIdRef.current) return ports;
-      updateState({ available_ports: ports });
-      return ports;
-    } catch (error) {
-      if (lifecycleToken !== connectionAttemptIdRef.current) return [];
-      handleError(error);
-      return [];
-    }
-  }, [updateState, handleError]);
-
   // ==================== WebSocket 事件处理 ====================
 
   const handleRuntimeStatusUpdate = useCallback((envelope: RuntimeDeviceStatusEnvelope) => {
@@ -317,7 +297,7 @@ export function useMfc(): [MfcState, MfcControls] {
         ...prev,
         connection_status: connectionStatus,
         runtime_state: envelope.runtimeState ?? prev.runtime_state,
-        selected_port: connectedPort || prev.selected_port,
+        selected_port: connectedPort,
         devices: runtimeDevices,
         availableDevices,
         diagnostics: {
@@ -383,20 +363,13 @@ export function useMfc(): [MfcState, MfcControls] {
         if (statusData.deviceCount > 0 && statusDevices.length === 0) {
           await refreshDevices({ silent: true });
         }
-      } else {
-        await get_available_ports();
       }
     } catch (error) {
       console.warn('设备运行时状态同步失败:', error);
-      await get_available_ports();
     }
-  }, [get_available_ports, refreshDevices, handleRuntimeStatusUpdate, ensureRuntimeStatusSubscription]);
+  }, [refreshDevices, handleRuntimeStatusUpdate, ensureRuntimeStatusSubscription]);
 
   // ==================== 连接与断开 ====================
-
-  const selectPort = useCallback((port: string) => {
-    updateState({ selected_port: port });
-  }, [updateState]);
 
   const runDeviceScan = useCallback(
     async (
@@ -481,7 +454,7 @@ export function useMfc(): [MfcState, MfcControls] {
   );
 
   const connect = useCallback(
-    async (port: string = 'COM1', baudrate: number = 19200, timeout: number = 1.0, simulatorProfile?: string): Promise<void> => {
+    async (port: string, baudrate: number = 19200, timeout: number = 1.0, simulatorProfile?: string, adapterId?: string | null): Promise<void> => {
       if (connectInFlightRef.current) return;
       const requestId = connectionAttemptIdRef.current + 1;
       connectionAttemptIdRef.current = requestId;
@@ -494,7 +467,7 @@ export function useMfc(): [MfcState, MfcControls] {
 
         const response = await runtimeClient.devices.mfc.connect<{
           runtimeStatus?: RuntimeDeviceStatusEnvelope;
-        }>({ port, baudrate, timeout, ...(simulatorProfile && { simulatorProfile }) });
+        }>({ port, adapterId, baudrate, timeout, ...(simulatorProfile && { simulatorProfile }) });
         if (requestId !== connectionAttemptIdRef.current) return;
         if (response?.runtimeStatus) handleRuntimeStatusUpdate(response.runtimeStatus);
         addLog('success', `Connected to ${port}`);
@@ -519,14 +492,13 @@ export function useMfc(): [MfcState, MfcControls] {
         await reloadRuntimeStatus().catch(() => undefined);
         if (requestId !== connectionAttemptIdRef.current) return;
         updateState({ isScanning: false });
-        void get_available_ports();
         throw error;
       } finally {
         if (requestId === connectionAttemptIdRef.current) connectInFlightRef.current = false;
         endLoading(loadingOwner);
       }
     },
-    [beginLoading, endLoading, clearError, handleError, updateState, get_available_ports, ensureRuntimeStatusSubscription, addLog, loadCommandLogs, runDeviceScan, handleRuntimeStatusUpdate, reloadRuntimeStatus]
+    [beginLoading, endLoading, clearError, handleError, updateState, ensureRuntimeStatusSubscription, addLog, loadCommandLogs, runDeviceScan, handleRuntimeStatusUpdate, reloadRuntimeStatus]
   );
 
   const disconnect = useCallback(async (): Promise<void> => {
@@ -541,7 +513,6 @@ export function useMfc(): [MfcState, MfcControls] {
       if (requestId !== connectionAttemptIdRef.current) return;
       if (response?.runtimeStatus) handleRuntimeStatusUpdate(response.runtimeStatus);
       addLog('info', 'Disconnected');
-      await get_available_ports();
       await loadCommandLogs().catch(() => undefined);
     } catch (error) {
       if (requestId !== connectionAttemptIdRef.current) return;
@@ -550,7 +521,7 @@ export function useMfc(): [MfcState, MfcControls] {
     } finally {
       endLoading(loadingOwner);
     }
-  }, [invalidateAsyncRequests, updateState, beginLoading, endLoading, handleError, get_available_ports, addLog, loadCommandLogs, handleRuntimeStatusUpdate]);
+  }, [invalidateAsyncRequests, updateState, beginLoading, endLoading, handleError, addLog, loadCommandLogs, handleRuntimeStatusUpdate]);
 
   // ==================== 扫描与控制 ====================
 
@@ -715,10 +686,8 @@ export function useMfc(): [MfcState, MfcControls] {
     scanDevices,
     stopScan,
     refreshDevices,
-    selectPort,
     connect,
     disconnect,
-    get_available_ports,
     setFlowRate,
     setAllFlowRates,
     loadHistoryData,

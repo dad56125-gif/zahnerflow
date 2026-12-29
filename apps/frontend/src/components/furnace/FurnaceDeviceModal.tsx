@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import type { SerialPortOption } from '@zahnerflow/types';
 import type { FurnaceState, FurnaceControls } from '../../modules/furnace/useFurnace';
 import type { DeviceError } from '../../modules/furnace/furnaceTypes';
 import { toFurnaceDeviceError } from '../../modules/furnace/furnaceError';
@@ -61,27 +62,13 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
   }, [refreshFurnaceStatus]);
 
 
-  // 端口管理
-  const [ports, setPorts] = useState<string[]>([]);
-  const [selectedPort, setSelectedPort] = useState('');
-
-  const loadPorts = async () => {
-    try {
-      const portList = await runtimeClient.devices.furnace.ports();
-      setPorts(portList);
-    } catch {
-      setPorts([]);
-    }
-  };
-
   const isFurnaceSimulator = developerMode && isSimulatorDeviceEnabled('furnace', simulatorSettings);
 
-  const handleConnect = async () => {
-    const port = isFurnaceSimulator ? 'COM_SIMULATOR' : selectedPort;
-    if (!port) return;
+  const handleConnect = async ({ port, adapterId }: SerialPortOption) => {
     const simulatorProfile = isFurnaceSimulator ? simulatorProfileFor('furnace', simulatorSettings) : undefined;
     await furnaceControls.connect({
       port,
+      adapterId,
       baudrate: 9600,
       address: 1,
       stopbits: 2,
@@ -89,18 +76,6 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
       ...(simulatorProfile && { simulatorProfile }),
     });
   };
-
-  // 连接/通信错误时应以 runtime 上报的 connectedPort 为准（Modal 重开、拔线后本地状态可能为空）；
-  // 本地 selectedPort 仅用于新连接选择，断开后 runtime 清空端口时仍可回归本地选择。
-  const runtimeConnectedPort = typeof furnaceState.runtime_state?.connectedPort === 'string'
-    ? furnaceState.runtime_state.connectedPort
-    : '';
-  const effectiveSelectedPort = isFurnaceSimulator
-    ? 'COM_SIMULATOR'
-    : (runtimeConnectedPort || selectedPort);
-  const effectivePorts = isFurnaceSimulator
-    ? Array.from(new Set(['COM_SIMULATOR', ...ports]))
-    : ports;
 
   // 保持对 props 的读取以避免 TS 未使用报错
   const activeTabIndex = {
@@ -263,10 +238,10 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
               <DeviceConnectionPanel
                 deviceName="炉子"
                 connectionStatus={furnaceState.connection_status}
-                availablePorts={effectivePorts}
-                selectedPort={effectiveSelectedPort}
-                onPortChange={setSelectedPort}
-                onRefreshPorts={loadPorts}
+                device="furnace"
+                simulator={isFurnaceSimulator}
+                selectedPort={furnaceState.runtime_state?.connectedPort}
+                isLoading={furnaceState.loading}
                 onConnect={handleConnect}
                 onDisconnect={furnaceControls.disconnect}
                 errorMessage={communicationErrorMessage}

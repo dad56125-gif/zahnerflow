@@ -239,9 +239,3 @@ class MfcDeviceManager:
             self.session.disconnect()
             self.session = None
         self.conn_id = None
-
-
-def list_ports() -> list[str]:
-    import serial.tools.list_ports
-
-    return [p.device for p in serial.tools.list_ports.comports()]

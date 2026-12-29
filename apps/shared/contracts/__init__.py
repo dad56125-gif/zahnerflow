@@ -19,6 +19,7 @@ from .furnace import (
     SegmentProgress,
 )
 from .mfc import (
+    MfcConnectRequest,
     MfcDeviceInfo,
     MfcStatus,
     MfcSetpointRequest,
@@ -48,6 +49,7 @@ from .workflow import (
     EnrichedEisData,
 )
 from .common import (
+    SerialPortOption,
     DeviceConnectionStatus,
     DeviceError,
     LogEntry,
@@ -82,6 +84,7 @@ __all__ = [
     "FurnaceConnectRequest",
     "FurnaceConfig",
     "SegmentProgress",
+    "MfcConnectRequest",
     "MfcDeviceInfo",
     "MfcStatus",
     "MfcSetpointRequest",
@@ -107,6 +110,7 @@ __all__ = [
     "EnrichedStreamData",
     "EisResultData",
     "EnrichedEisData",
+    "SerialPortOption",
     "DeviceConnectionStatus",
     "DeviceError",
     "LogEntry",

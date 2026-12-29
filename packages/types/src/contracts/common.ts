@@ -4,6 +4,17 @@
  * 来源: apps/shared/contracts/common.py
  */
 
+export interface SerialPortOption {
+  /** 系统当前分配的串口名 */
+  port: string;
+  /** 同次枚举中唯一的 USB 转接线标识，缺失或重复时为空 */
+  adapterId: string | null;
+  /** 上次通过协议回读确认的设备类型 */
+  rememberedDevice: 'furnace' | 'mfc' | null;
+  /** 当前占用此串口的运行时设备 */
+  inUseBy: 'furnace' | 'mfc' | null;
+}
+
 export interface DeviceError {
   /** 错误码 (如 FURNACE_TIMEOUT) */
   code: string;

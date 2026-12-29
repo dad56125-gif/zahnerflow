@@ -96,6 +96,8 @@ uv run zahnerflow device furnace disconnect
 
 连接真机必须提供 `--file connection.json`，内容就是对应现有设备连接接口的配置，例如 Furnace/MFC 的 `port`、Zahner 的 `host`。未提供配置时 CLI 不猜测设备端口。使用 `--simulate` 明确选择内置模拟器。
 
+用 `uv run zahnerflow request GET /api/devices/serial-ports` 只读列出端口。核对上次验证的设备类型 `rememberedDevice` 和本进程占用者 `inUseBy` 后，可将同一项的 `port` 和 `adapterId` 一并放入连接配置。换过转接线另一端的仪器时请重新确认归属。
+
 其他已有能力通过统一请求命令访问，例如：
 
 ```powershell

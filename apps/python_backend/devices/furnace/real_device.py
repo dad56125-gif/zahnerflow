@@ -126,9 +126,3 @@ class AI518PController:
         elif write_error is not None:
             raise RuntimeError(f"炉温寄存器 0x{code:02X} 写入结果未知，回读 {result['value']}：{write_error}") from write_error
         return result
-
-
-def list_ports() -> list[str]:
-    import serial.tools.list_ports
-
-    return [p.device for p in serial.tools.list_ports.comports()]

@@ -298,6 +298,29 @@
   justify-content: space-between;
 }
 
+.device-connection__selection,
+.device-connection__option {
+  display: flex;
+  align-items: center;
+  gap: var(--size-sm);
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.device-connection__match {
+  color: var(--text-secondary);
+  font-size: var(--size-xs);
+}
+
+.device-connection__option > span:first-of-type {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--size-sm);
+  color: var(--text-secondary);
+}
+
 .device-connection__actions {
   display: flex;
   flex-shrink: 0;

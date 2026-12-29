@@ -6,6 +6,7 @@
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
+import type { SerialPortOption } from '@zahnerflow/types';
 import type { MfcState, MfcControls } from '../../modules/mfc/useMfc';
 import { MFCDeviceCard } from './MFCDeviceCard';
 import { FurnaceLogPanel } from '../furnace/FurnaceLogPanel';
@@ -49,14 +50,9 @@ export const MFCModal: React.FC<MFCModalProps> = ({
 
   // 保持对 props 的读取以避免 TS 未使用报错
   const isMfcSimulator = developerMode && isSimulatorDeviceEnabled('mfc', simulatorSettings);
-  const effectiveSelectedPort = isMfcSimulator ? 'COM_SIMULATOR' : mfcState.selected_port;
-  const effectivePorts = isMfcSimulator
-    ? Array.from(new Set(['COM_SIMULATOR', ...mfcState.available_ports]))
-    : mfcState.available_ports;
-  const connectMfc = () => {
-    const port = isMfcSimulator ? 'COM_SIMULATOR' : mfcState.selected_port;
+  const connectMfc = ({ port, adapterId }: SerialPortOption) => {
     const simulatorProfile = isMfcSimulator ? simulatorProfileFor('mfc', simulatorSettings) : undefined;
-    void mfcControls.connect(port, 19200, 1.0, simulatorProfile).catch(() => undefined);
+    void mfcControls.connect(port, 19200, 1.0, simulatorProfile, adapterId).catch(() => undefined);
   };
   const flowSummary = useMemo(() => {
     const totalFlow = mfcState.devices.reduce((sum, item) => sum + (Number(item.flowSccm) || 0), 0);
@@ -156,7 +152,7 @@ export const MFCModal: React.FC<MFCModalProps> = ({
                   )}
                   <button
                     className={`btn btn--sm btn--secondary mfc__header-scan ${mfcState.isScanning ? 'is-loading' : ''}`}
-                    onClick={() => { void mfcControls.scanDevices({ port: effectiveSelectedPort }).catch(() => undefined); }}
+                    onClick={() => { void mfcControls.scanDevices().catch(() => undefined); }}
                     disabled={mfcState.isLoading || mfcState.isScanning}
                   >
                     {mfcState.isScanning ? <SpacedCjkText text="扫描中" /> : <SpacedCjkText text="重新扫描" />}
@@ -220,10 +216,9 @@ export const MFCModal: React.FC<MFCModalProps> = ({
                 <DeviceConnectionPanel
                   deviceName="MFC"
                   connectionStatus={mfcState.connection_status}
-                  availablePorts={effectivePorts}
-                  selectedPort={effectiveSelectedPort}
-                  onPortChange={mfcControls.selectPort}
-                  onRefreshPorts={() => { void mfcControls.get_available_ports().catch(() => undefined); }}
+                  device="mfc"
+                  simulator={isMfcSimulator}
+                  selectedPort={mfcState.runtime_state?.connectedPort}
                   onConnect={connectMfc}
                   onDisconnect={() => { void mfcControls.disconnect().catch(() => undefined); }}
                   isLoading={mfcState.isLoading}

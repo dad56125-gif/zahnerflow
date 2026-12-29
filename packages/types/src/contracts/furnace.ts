@@ -48,6 +48,8 @@ export interface FurnacePreset {
 export interface FurnaceConnectRequest {
   /** 串口号 (如 COM3) */
   port: string;
+  /** 预选端口的 USB 标识，打开前复核 */
+  adapterId?: string | null;
   /** 通信波特率 */
   baudrate?: number;
   /** Modbus 设备地址 */
@@ -63,8 +65,8 @@ export interface FurnaceConfig {
   name?: string;
   /** Modbus 地址 */
   address?: number;
-  /** 串口号 */
-  port?: string;
+  /** 尚未选择时为空 */
+  port?: string | null;
   /** 超时 (毫秒) */
   timeout?: number;
   /** 轮询间隔 (毫秒) */

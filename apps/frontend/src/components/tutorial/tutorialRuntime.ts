@@ -205,8 +205,8 @@ export class TutorialRuntime implements TutorialTransport {
       return { logs: [] };
     if (method === "GET" && endpoint === "/api/devices/furnace/presets")
       return [];
-    if (method === "GET" && /^\/api\/devices\/(furnace|mfc)\/ports$/.test(endpoint))
-      return ["COM_SIMULATOR"];
+    if (method === "GET" && endpoint === "/api/devices/serial-ports")
+      return [{ port: "COM_SIMULATOR", adapterId: null, rememberedDevice: null, inUseBy: null }];
     if (method === "GET" && endpoint === "/api/devices/furnace/program/segments")
       return structuredClone(deviceScenario.furnace.segments);
     if (method === "GET" && /\/(activity-summary|samples|logs\/temperature)$/.test(endpoint))

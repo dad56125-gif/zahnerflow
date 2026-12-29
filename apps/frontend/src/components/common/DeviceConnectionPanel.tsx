@@ -8,7 +8,8 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { Dropdown } from '../shared/Dropdown';
 import { resolveDropdownPosition, type DropdownPosition } from '../shared/dropdownPosition';
-import type { DeviceConnectionStatus } from '@zahnerflow/types';
+import type { DeviceConnectionStatus, SerialPortOption } from '@zahnerflow/types';
+import { useSerialPorts, type SerialDevice } from '../../modules/common/useSerialPorts';
 import { SpacedCjkText } from './SpacedCjkText';
 
 export interface DeviceConnectionPanelProps {
@@ -18,20 +19,13 @@ export interface DeviceConnectionPanelProps {
     /** 当前连接状态 */
     connectionStatus: DeviceConnectionStatus;
 
-    /** 可用端口列表 */
-    availablePorts: string[];
-
-    /** 当前选中的端口 */
-    selectedPort: string;
-
-    /** 端口选择变更回调 */
-    onPortChange: (port: string) => void;
-
-    /** 刷新端口列表回调（可选，不传则隐藏刷新按钮） */
-    onRefreshPorts?: () => void;
+    device: SerialDevice;
+    /** 连接及通信中断时由运行时确认的端口。 */
+    selectedPort?: string | null;
+    simulator: boolean;
 
     /** 连接回调 */
-    onConnect: () => void;
+    onConnect: (option: SerialPortOption) => void;
 
     /** 断开连接回调 */
     onDisconnect: () => void;
@@ -58,10 +52,9 @@ export interface DeviceConnectionPanelProps {
 export const DeviceConnectionPanel: React.FC<DeviceConnectionPanelProps> = ({
     deviceName,
     connectionStatus,
-    availablePorts,
+    device,
     selectedPort,
-    onPortChange,
-    onRefreshPorts,
+    simulator,
     onConnect,
     onDisconnect,
     isLoading = false,
@@ -74,6 +67,9 @@ export const DeviceConnectionPanel: React.FC<DeviceConnectionPanelProps> = ({
     const isConnecting = connectionStatus === 'connecting';
     const isConnected = connectionStatus === 'connected';
     const isError = connectionStatus === 'error';
+    const { ports, selected, automatic, select, refresh, loading, failed } = useSerialPorts(
+        device, !isConnected && !showCommunicationRecovery, simulator,
+    );
 
     // Dropdown 状态
     const [dropdownOpen, setDropdownOpen] = useState(false);
@@ -119,8 +115,8 @@ export const DeviceConnectionPanel: React.FC<DeviceConnectionPanelProps> = ({
         }, 200);
     };
 
-    const selectPort = (port: string) => {
-        onPortChange(port);
+    const selectPort = (option: SerialPortOption) => {
+        select(option);
         closeDropdown();
     };
 
@@ -142,15 +138,6 @@ export const DeviceConnectionPanel: React.FC<DeviceConnectionPanelProps> = ({
                     </span>
                 )}
                 <div className="device-connection__actions" style={{ marginLeft: 'auto' }}>
-                    {onRefreshPorts && (
-                        <button
-                            onClick={onRefreshPorts}
-                            className="btn btn--sm btn--secondary"
-                            disabled={isLoading}
-                        >
-                            <SpacedCjkText text="刷新端口" />
-                        </button>
-                    )}
                     <button
                         onClick={onDisconnect}
                         className="btn btn--sm btn--danger"
@@ -165,6 +152,7 @@ export const DeviceConnectionPanel: React.FC<DeviceConnectionPanelProps> = ({
 
     // === 未连接状态 ===
     if (!isConnected) {
+        const emptyLabel = loading ? '读取串口中…' : failed ? '读取失败，请刷新' : ports.length ? '请选择串口' : '未发现串口';
         return (
             <div className={`device-connection ${isError ? 'has-error' : ''} ${className}`}>
                 <div className="device-connection__control-group">
@@ -175,9 +163,13 @@ export const DeviceConnectionPanel: React.FC<DeviceConnectionPanelProps> = ({
                             type="button"
                             className="btn btn--md btn--secondary device-connection__port-trigger"
                             onClick={openDropdown}
-                            disabled={isConnecting || availablePorts.length === 0}
+                            disabled={isConnecting || isLoading || loading || ports.length === 0}
+                            title={selected?.adapterId ?? undefined}
                         >
-                            <span>{selectedPort || <SpacedCjkText text="-- 选择端口 --" />}</span>
+                            <span className="device-connection__selection">
+                                {selected?.port ?? <SpacedCjkText text={emptyLabel} />}
+                                {automatic && <span className="device-connection__match">自动匹配</span>}
+                            </span>
                             <svg className={`dropdown__arrow ${dropdownOpen ? 'is-rotated' : ''}`} viewBox="-10 -6 20 12" width="12" height="12">
                                 <path d="M -8 -3 L 0 5 L 8 -3" fill="none" stroke="var(--text-secondary)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
                             </svg>
@@ -190,38 +182,42 @@ export const DeviceConnectionPanel: React.FC<DeviceConnectionPanelProps> = ({
                                 position={dropdownPosition}
                                 triggerRef={triggerRef}
                             >
-                                {availablePorts.map(port => (
-                                    <div
-                                        key={port}
-                                        data-tutorial-port={port}
-                                        className={`dropdown__option ${selectedPort === port ? 'is-selected' : ''}`}
-                                        onClick={() => selectPort(port)}
-                                    >
-                                        {port}
-                                    </div>
-                                ))}
-                                {availablePorts.length === 0 && (
-                                    <div className="dropdown__option is-disabled"><SpacedCjkText text="无可用端口" /></div>
-                                )}
+                                {ports.map(option => {
+                                    const role = option.inUseBy ?? option.rememberedDevice;
+                                    const label = role === 'furnace' ? '管式炉' : '流量计';
+                                    const disabled = !!option.inUseBy || loading || isLoading || isConnecting;
+                                    return (
+                                        <div
+                                            key={option.port}
+                                            data-tutorial-port={option.port}
+                                            title={option.adapterId ?? undefined}
+                                            aria-disabled={disabled}
+                                            className={`dropdown__option device-connection__option ${selected?.port === option.port ? 'is-selected' : ''} ${disabled ? 'is-disabled' : ''}`}
+                                            onClick={() => { if (!disabled) selectPort(option); }}
+                                        >
+                                            <strong>{option.port}</strong>
+                                            <span>{option.adapterId?.split(':').at(-1)}</span>
+                                            {role && <span>{option.inUseBy ? `${label}占用中` : `上次连接${label}`}</span>}
+                                        </div>
+                                    );
+                                })}
                             </Dropdown>
                         )}
                     </div>
 
                     {/* 按钮组：刷新 + 连接 */}
                     <div className="device-connection__actions">
-                        {onRefreshPorts && (
-                            <button
-                                onClick={onRefreshPorts}
-                                className="btn btn--md btn--secondary"
-                                disabled={isLoading}
-                            >
-                                <SpacedCjkText text="刷新" />
-                            </button>
-                        )}
+                        <button
+                            onClick={() => { closeDropdown(); void refresh(); }}
+                            className="btn btn--md btn--secondary"
+                            disabled={isConnecting || isLoading || loading}
+                        >
+                            <SpacedCjkText text="刷新" />
+                        </button>
 
                         <button
-                            onClick={onConnect}
-                            disabled={!selectedPort || isConnecting || isLoading}
+                            onClick={() => { if (selected) onConnect(selected); }}
+                            disabled={!selected || isConnecting || isLoading || loading}
                             className="btn btn--md btn--primary"
                         >
                             {isConnecting ? <SpacedCjkText text="连接中..." /> : <SpacedCjkText text="连接" />}

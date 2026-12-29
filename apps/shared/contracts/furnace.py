@@ -107,6 +107,7 @@ class FurnaceConnectRequest(ContractModel):
     告诉后端如何通过串口连接加热炉。
     """
     port: str = Field(description="串口号 (如 COM3)")
+    adapter_id: Optional[str] = Field(default=None, description="预选端口的 USB 标识，打开前复核")
     baudrate: int = Field(default=9600, description="通信波特率")
     address: int = Field(default=1, description="Modbus 设备地址")
     stopbits: int = Field(default=2, description="停止位")
@@ -121,7 +122,7 @@ class FurnaceConfig(ContractModel):
     """
     name: str = Field(default="Furnace", description="设备名称")
     address: int = Field(default=1, description="Modbus 地址")
-    port: str = Field(default="COM1", description="串口号")
+    port: Optional[str] = Field(default=None, description="尚未选择时为空")
     timeout: int = Field(default=5000, description="超时 (毫秒)")
     polling_interval: int = Field(default=1000, description="轮询间隔 (毫秒)")
     max_temperature: int = Field(default=1100, description="最高允许温度 (℃)")

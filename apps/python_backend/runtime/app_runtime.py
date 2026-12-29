@@ -19,6 +19,7 @@ from device_data_service import (
 )
 from devices.mfc.common import ErrorCategory, MfcError
 from runtime.device_manager import DeviceManager
+from runtime.serial_ports import check_adapter, remember_adapter
 from runtime.execution_engine import ExecutionEngine
 from runtime.execution_recorder import fail_orphaned_executions, finish_execution, finish_step, start_step
 from runtime.execution_planner import ExecutionPlan, ExecutionPlanner
@@ -84,6 +85,7 @@ class AppRuntime:
         self._mfc_scan_cancel_requested = False
         self._connect_attempt_tokens = {device: 0 for device in DEVICE_CAPABILITIES}
         self._connection_locks = {device: asyncio.Lock() for device in DEVICE_CAPABILITIES}
+        self._pending_adapters: dict[str, tuple[int, str]] = {}
         self._runtime_states = {
             "furnace": _new_runtime_state("furnace"),
             "mfc": _new_runtime_state("mfc"),
@@ -408,6 +410,24 @@ class AppRuntime:
                 now=now,
             )
             return
+
+        pending = self._pending_adapters.get(device)
+        if pending and pending[0] == generation and self.devices.device_mode(device) == "real":
+            # 打开串口、空扫描和只收到模块元数据均不能证明仪器身份。
+            verified = (
+                device == "furnace" and source == "connection"
+                and status.get("pv") is not None and status.get("sv") is not None
+            ) or (
+                device == "mfc" and any(
+                    item.get("connectionStatus") == "connected"
+                    and item.get("flowPercent") is not None
+                    and item.get("digitalSetpointPercent") is not None
+                    for item in status.get("devices", [])
+                )
+            )
+            if verified:
+                remember_adapter(device, pending[1])
+                del self._pending_adapters[device]
 
         clean_status = _without_connected(status)
         if device == "furnace":
@@ -897,14 +917,28 @@ class AppRuntime:
         if device not in DEVICE_CAPABILITIES:
             raise ValueError(f"Unknown device: {device}")
 
+        requested_port = config.get("port")
+        is_serial = device in {"furnace", "mfc"}
+        if is_serial and (not isinstance(requested_port, str) or not requested_port.strip()):
+            raise ValueError("请选择串口")
         self._connect_attempt_tokens[device] += 1
         attempt_token = self._connect_attempt_tokens[device]
-        requested_port = config.get("port") if isinstance(config, dict) else None
+        async with self._connection_locks[device]:
+            adapter_id = None
+            if is_serial and requested_port != "COM_SIMULATOR":
+                adapter_id = await asyncio.to_thread(check_adapter, requested_port, config)
+            if attempt_token != self._connect_attempt_tokens[device]:
+                return {"device": device, "runtimeStatus": self._device_status_envelope(device)}
+            # 选择已失效的请求不能清空当前读数，也不能断开已有连接。
+            return await self._connect_locked(device, config, attempt_token, adapter_id)
+
+    async def _connect_locked(self, device: str, config: dict, attempt_token: int, adapter_id: str | None) -> dict:
+        self._pending_adapters.pop(device, None)
         await self._commit_runtime_state(
             device,
             {
                 "connectionStatus": "connecting",
-                "connectedPort": requested_port,
+                "connectedPort": config.get("port"),
                 "connectedAt": None,
                 "deviceStatus": None,
                 "scannedDevices": [],
@@ -928,9 +962,9 @@ class AppRuntime:
             "mfc": self.devices.disconnect_mfc,
             "zahner": self.devices.disconnect_zahner,
         }[device]
-        connection_lock = self._connection_locks[device]
-        await connection_lock.acquire()
         try:
+            if attempt_token != self._connect_attempt_tokens[device]:
+                return {"device": device, "runtimeStatus": self._device_status_envelope(device)}
             result = await asyncio.to_thread(connect_method, config)
             generation = self.devices.connection_generation(device)
             if attempt_token != self._connect_attempt_tokens[device]:
@@ -939,6 +973,8 @@ class AppRuntime:
                     **result,
                     "runtimeStatus": self._device_status_envelope(device),
                 }
+            if adapter_id:
+                self._pending_adapters[device] = (generation, adapter_id)
             if device == "mfc":
                 # 新连接从空的当前扫描快照开始，不能把上一次 session 的发现结果
                 # 当成这次连接已经确认的设备。
@@ -959,6 +995,7 @@ class AppRuntime:
             }
         except Exception as error:
             if attempt_token == self._connect_attempt_tokens[device]:
+                self._pending_adapters.pop(device, None)
                 try:
                     # 只有当前连接尝试拥有的 token 才能清理物理设备，防止旧
                     # 请求失败时把新请求刚建立的连接一起断开。
@@ -980,13 +1017,12 @@ class AppRuntime:
                 event_type="connect_failed",
             )
             raise
-        finally:
-            connection_lock.release()
 
     async def disconnect_device(self, device: str) -> dict:
         if device not in DEVICE_CAPABILITIES:
             raise ValueError(f"Unknown device: {device}")
         # 让并发中的 connect 请求失去提交 runtime 快照的资格。
+        self._pending_adapters.pop(device, None)
         self._connect_attempt_tokens[device] += 1
         async with self._connection_locks[device]:
             if device == "furnace":

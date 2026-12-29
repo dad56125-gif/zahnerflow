@@ -15,6 +15,14 @@ def _reject_boolean(value):
     return value
 
 
+class MfcConnectRequest(ContractModel):
+    """流量计串口连接参数。"""
+    port: str = Field(description="串口号")
+    adapter_id: Optional[str] = Field(default=None, description="预选端口的 USB 标识，打开前复核")
+    baudrate: int = Field(default=19200, description="通信波特率")
+    timeout: float = Field(default=1.0, description="超时时间 (秒)")
+
+
 class MfcDeviceInfo(ContractModel):
     """
     MFC 设备基本信息

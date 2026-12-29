@@ -179,7 +179,7 @@ def generate(output_dir: str | None = None):
         FurnaceConnectRequest, FurnaceConfig, SegmentProgress,
     )
     from contracts.mfc import (
-        MfcDeviceInfo, MfcStatus, MfcSetpointRequest, MfcScanRequest,
+        MfcConnectRequest, MfcDeviceInfo, MfcStatus, MfcSetpointRequest, MfcScanRequest,
     )
     from contracts.workflow import (
         WORKSTATION_TYPE_VALUES, NODE_TYPE_VALUES, NODE_CATEGORY_VALUES,
@@ -192,7 +192,7 @@ def generate(output_dir: str | None = None):
         RawStreamData, EnrichedStreamData, EisResultData, EnrichedEisData,
     )
     from contracts.common import (
-        DeviceConnectionStatus, DeviceError, LogEntry, LogEntryType,
+        DeviceConnectionStatus, SerialPortOption, DeviceError, LogEntry, LogEntryType,
         ChartDataPoint, ExecutionFailure, RuntimeDiagnosticBundle, NotificationMessage, HistoryQueryParams,
     )
     from contracts.runtime_device import (
@@ -237,7 +237,7 @@ def generate(output_dir: str | None = None):
         " */",
         "",
     ]
-    for model in [MfcDeviceInfo, MfcStatus, MfcSetpointRequest, MfcScanRequest]:
+    for model in [MfcConnectRequest, MfcDeviceInfo, MfcStatus, MfcSetpointRequest, MfcScanRequest]:
         mfc_content.append(model_to_interface(model))
         mfc_content.append("")
 
@@ -313,7 +313,7 @@ def generate(output_dir: str | None = None):
         " */",
         "",
     ]
-    for model in [DeviceError, LogEntry, ChartDataPoint, ExecutionFailure, RuntimeDiagnosticBundle, NotificationMessage, HistoryQueryParams]:
+    for model in [SerialPortOption, DeviceError, LogEntry, ChartDataPoint, ExecutionFailure, RuntimeDiagnosticBundle, NotificationMessage, HistoryQueryParams]:
         common_content.append(model_to_interface(model))
         common_content.append("")
 

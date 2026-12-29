@@ -4,7 +4,7 @@ import sqlite3
 from datetime import datetime, timezone
 from math import ceil, floor
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 TABLES: dict[str, tuple[str, ...]] = {
     'workflows': (
@@ -116,6 +116,10 @@ TABLES: dict[str, tuple[str, ...]] = {
         'username TEXT UNIQUE NOT NULL',
         'email TEXT',
         'created_at TEXT NOT NULL',
+    ),
+    'serial_port_bindings': (
+        'device TEXT PRIMARY KEY',
+        'adapter_id TEXT NOT NULL UNIQUE',
     ),
     'user_settings': (
         'user TEXT PRIMARY KEY',

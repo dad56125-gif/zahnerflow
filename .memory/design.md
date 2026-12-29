@@ -104,11 +104,15 @@ Furnace 业务时间由后端生命周期事件累计：开始/恢复设置 `cur
 
 ## [设备-连接路由]
 
+串口匹配：`GET /api/devices/serial-ports` 只枚举系统端口，返回端口名、USB 转接线标识、上次验证的设备类型及本进程占用情况。管式炉和流量计共用一份列表。首次由用户选择，真机连接后以当前连接代次的有效读数确认归属。后续只预选标识唯一且空闲的转接线，允许手动改选。点击连接时后端复核所选标识，端口被其他线复用时拒绝请求并保留已有连接。无序列号、位置标识或重复标识均不参与匹配。枚举不打开串口，教学与模拟不写入绑定。
+
+未完成事项（四通道换路器）：拟将通道轮测放在共用温度、气路条件内，每路关联样品、面积和测量结果。接入前需验证工作站交流和直流激励均已停止，再验证先全断、后选通的应答和状态。当前版本没有换路操作。
+
 前端异步边界：MFC 连接使用即时请求锁和尝试代次；断开、重置及教学切换使旧连接/扫描回包失效，旧请求不得改写新端口、日志或忙碌状态。MFC 流量写入失败必须传递给发起操作的卡片，保留用户输入并显示错误。Furnace 与 MFC 命令日志刷新/清空使用请求代次，清空不能被更早的刷新响应覆盖。
 
 当前规则：设备连接入口由连接参数决定。Furnace 与 MFC 使用串口参数连接，Zahner 使用主机参数连接；模拟入口也通过同一连接参数体系表达。物理连接每次建立或断开都会推进 connection generation，轮询和异步响应必须匹配当前代次；后端连接成功必须完成设备状态读取后才发布 `connected`。
 
-归属文件：`apps/python_backend/runtime/device_manager.py`、`apps/python_backend/routers/devices.py`、`apps/frontend/src/components/furnace/FurnaceDeviceModal.tsx`、`apps/frontend/src/components/mfc/MFCModal.tsx`。
+归属文件：`apps/python_backend/runtime/serial_ports.py`、`apps/python_backend/runtime/device_manager.py`、`apps/python_backend/routers/devices.py`、`apps/frontend/src/modules/common/useSerialPorts.ts`、`apps/frontend/src/components/common/DeviceConnectionPanel.tsx`。
 
 允许变化：可以扩展设备连接参数、设备发现和错误提示，但后端必须继续做最终连接判定。
 
@@ -266,6 +270,8 @@ Furnace ETA 规则：点变温的程序段时间与节点 ETA 是两个独立事
 禁止事项：禁止用前端传入的 `workflowId` 覆盖后端按节点计算出的执行归属。
 
 ## [数据-SQLite]
+
+v7 新增本机共享的 `serial_port_bindings`，设备类型和转接线标识分别唯一。标识由 USB 厂商号、产品号与完整序列号组成，保留驱动的通道后缀。旧库不从历史串口号推断绑定，重启不自动建立物理连接。
 
 当前规则：SQLite 结构只在 `database_schema.py` 的列定义中维护，新建与旧库补列引用同一定义。`PRAGMA user_version` 保存独立迁移版本。v5 给旧版产生的空名或纯空白炉温预设补上唯一名称，保留程序段、摘要和时间。v4 清除旧版恢复逻辑写入的重启时间及其推算耗时，仅匹配带原恢复错误的失败记录。v3 增加按执行保存实测环境采样的表，升级时按旧执行的明确起止时间回填仍留存的实测值。升级在事务中执行，失败回滚，拒绝未来版本。既有业务表与物理列名保持不变；`/health` 报告 `schema_version`。SQLite 是本地持久化边界，保存工作流定义、执行记录、执行步骤、设备采样、ETA 样本、工作流相似索引，以及 `device_runtime_state` 运行时最后快照和 `device_runtime_events` 后端确认的生命周期事件。桌面端数据库只有一个由 Electron 确定的数据目录；Python 打开数据库后通过 `/health` 报告 `data_dir` 和 `database_path`。运行时恢复只恢复业务记录；进程重启后物理连接、设备对象、扫描 session、Promise 和轮询器一律从空状态开始，重启前仍为活动态的 Furnace 程序标记为错误，不把未知离线时间计入业务时间。
 
